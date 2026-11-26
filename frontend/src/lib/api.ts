@@ -55,9 +55,13 @@ export const api = {
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ path }),
 	}),
-	importFile: (file: File) => {
+	importFile: async (file: File) => {
+		// Match the Core upload limit before allocating an in-memory copy.
+		if (file.size > 64 * 1024 * 1024) throw new Error("文件超过 64 MiB 导入上限");
+		// WebView2 can omit disk-backed file bytes from intercepted multipart requests.
+		const blob = new Blob([await file.arrayBuffer()], { type: file.type });
 		const body = new FormData();
-		body.append("file", file, file.name);
+		body.append("file", blob, file.name);
 		return request<ImportResult>("/api/imports", { method: "POST", body });
 	},
 	listTrash: () => request<TrashItem[]>("/api/trash"),
