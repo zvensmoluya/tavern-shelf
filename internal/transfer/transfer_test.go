@@ -21,7 +21,7 @@ func TestTransferManifestAndSource(t *testing.T) {
 	if err := os.WriteFile(path, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	server := NewServer(func(context.Context, string, string) (Source, error) {
+	server := NewServer("127.0.0.1", func(context.Context, string, string) (Source, error) {
 		return Source{
 			Kind: "character", ID: "card-1", Name: "Lantern", Filename: "lantern.json",
 			Path: path, Size: int64(len(raw)), SHA256: sourceHash(raw),
@@ -37,6 +37,9 @@ func TestTransferManifestAndSource(t *testing.T) {
 	sessionURL, err := url.Parse(session.URL)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if bound := server.listener.Addr().(*net.TCPAddr); !bound.IP.IsLoopback() || sessionURL.Host != bound.String() || len(session.Addresses) != 1 {
+		t.Fatalf("expected one loopback transfer endpoint, bound %v, advertised %v", bound, session.Addresses)
 	}
 	request.Host = sessionURL.Host
 	response := httptest.NewRecorder()
@@ -95,7 +98,7 @@ func TestExpiredAndRevokedTransfersAreUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
-	server := NewServer(func(context.Context, string, string) (Source, error) {
+	server := NewServer("127.0.0.1", func(context.Context, string, string) (Source, error) {
 		return Source{Kind: "preset", ID: "preset-1", Name: "Preset", Filename: "preset.json", Path: path, Size: 2, SHA256: sourceHash([]byte(`{}`))}, nil
 	})
 	server.now = func() time.Time { return now }
@@ -127,7 +130,7 @@ func TestChangedSourceIsRejectedBeforeDownload(t *testing.T) {
 	if err := os.WriteFile(path, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	server := NewServer(func(context.Context, string, string) (Source, error) {
+	server := NewServer("127.0.0.1", func(context.Context, string, string) (Source, error) {
 		return Source{Kind: "character", ID: "card-1", Name: "Original", Filename: "card.json", Path: path, SHA256: sourceHash(raw)}, nil
 	})
 	t.Cleanup(func() { _ = server.Close() })

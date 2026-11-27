@@ -40,12 +40,14 @@ type App struct {
 }
 
 type Options struct {
-	DataDir      string
-	ScanInterval time.Duration
-	StableFor    time.Duration
-	RetryAfter   time.Duration
-	Logger       *slog.Logger
-	OnLibraryHit func()
+	// TransferBindHost limits the QR listener to one address. Empty serves the LAN.
+	TransferBindHost string
+	DataDir          string
+	ScanInterval     time.Duration
+	StableFor        time.Duration
+	RetryAfter       time.Duration
+	Logger           *slog.Logger
+	OnLibraryHit     func()
 }
 
 func Open(options Options) (*App, error) {
@@ -89,7 +91,7 @@ func Open(options Options) (*App, error) {
 		Paths: p, Store: s, Scanner: scan, Importer: imp, logger: options.Logger,
 		runCtx: runCtx, cancel: cancel, stableFor: options.StableFor, onLibraryHit: options.OnLibraryHit,
 	}
-	result.Transfers = transfer.NewServer(result.resolveTransferSource)
+	result.Transfers = transfer.NewServer(options.TransferBindHost, result.resolveTransferSource)
 	result.Connector, err = connector.Open(filepath.Join(p.AppData, "connector.json"))
 	if err != nil {
 		cancel()

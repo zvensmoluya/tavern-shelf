@@ -75,6 +75,7 @@ type Manifest struct {
 }
 
 type Server struct {
+	bindHost string
 	resolver Resolver
 	ttl      time.Duration
 	now      func() time.Time
@@ -83,7 +84,6 @@ type Server struct {
 	sessions map[string]Session
 	listener net.Listener
 	http     *http.Server
-	port     int
 }
 
 type addressCandidate struct {
@@ -93,8 +93,9 @@ type addressCandidate struct {
 	preferred     bool
 }
 
-func NewServer(resolver Resolver) *Server {
+func NewServer(bindHost string, resolver Resolver) *Server {
 	return &Server{
+		bindHost: bindHost,
 		resolver: resolver,
 		ttl:      10 * time.Minute,
 		now:      time.Now,
@@ -127,7 +128,10 @@ func (s *Server) Create(ctx context.Context, kind, id string) (Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.removeExpiredLocked()
-	addresses := localAddresses(s.port, token)
+	if s.listener == nil {
+		return Session{}, errors.New("transfer listener has closed")
+	}
+	addresses := localAddresses(s.listener.Addr().(*net.TCPAddr), token)
 	if len(addresses) == 0 {
 		return Session{}, errors.New("no usable local network address was found")
 	}
@@ -159,7 +163,6 @@ func (s *Server) Close() error {
 	server := s.http
 	s.http = nil
 	s.listener = nil
-	s.port = 0
 	s.sessions = make(map[string]Session)
 	s.mu.Unlock()
 	if server == nil {
@@ -211,7 +214,7 @@ func (s *Server) ensureStarted() error {
 	if s.listener != nil {
 		return nil
 	}
-	listener, err := net.Listen("tcp4", "0.0.0.0:0")
+	listener, err := net.Listen("tcp4", net.JoinHostPort(s.bindHost, "0"))
 	if err != nil {
 		return fmt.Errorf("start local transfer server: %w", err)
 	}
@@ -221,7 +224,6 @@ func (s *Server) ensureStarted() error {
 	}
 	s.listener = listener
 	s.http = server
-	s.port = listener.Addr().(*net.TCPAddr).Port
 	go func() { _ = server.Serve(listener) }()
 	return nil
 }
@@ -331,7 +333,10 @@ func randomToken() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(buffer), nil
 }
 
-func localAddresses(port int, token string) []string {
+func localAddresses(bound *net.TCPAddr, token string) []string {
+	if !bound.IP.IsUnspecified() {
+		return []string{"http://" + bound.String() + "/v1/transfers/" + token}
+	}
 	preferred := preferredLocalIPv4()
 	candidates := make([]addressCandidate, 0, 4)
 	interfaces, _ := net.Interfaces()
@@ -354,7 +359,7 @@ func localAddresses(port int, token string) []string {
 	candidates = rankAddressCandidates(candidates)
 	result := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
-		result = append(result, fmt.Sprintf("http://%s:%d/v1/transfers/%s", candidate.host, port, token))
+		result = append(result, fmt.Sprintf("http://%s:%d/v1/transfers/%s", candidate.host, bound.Port, token))
 	}
 	return result
 }

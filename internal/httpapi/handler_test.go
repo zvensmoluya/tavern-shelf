@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -225,7 +226,7 @@ func TestResourceAPI(t *testing.T) {
 }
 
 func TestCreateAndRevokeTransferAPI(t *testing.T) {
-	shelf, err := app.Open(app.Options{DataDir: t.TempDir()})
+	shelf, err := app.Open(app.Options{DataDir: t.TempDir(), TransferBindHost: "127.0.0.1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,6 +267,10 @@ func TestCreateAndRevokeTransferAPI(t *testing.T) {
 		t.Fatalf("unexpected transfer session: %#v", session)
 	}
 
+	endpoint, err := url.Parse(session.URL)
+	if err != nil || endpoint.Hostname() != "127.0.0.1" {
+		t.Fatalf("expected loopback transfer URL, got %q", session.URL)
+	}
 	request = httptest.NewRequest(http.MethodDelete, "/api/transfers/"+session.ID, nil)
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
