@@ -14,6 +14,7 @@ import ShelfRail from "@/components/ShelfRail.vue";
 import ShelfToolsPanel from "@/components/ShelfToolsPanel.vue";
 import TransferDialog from "@/components/TransferDialog.vue";
 import { adjacentCharacters, membersOf, groupID, contentID } from "@/lib/associations";
+import { presetTypes } from "@/lib/presets";
 import { api } from "@/lib/api";
 import type { Character, CharacterOrganization, Collection, ConnectorPairing, ConnectorStatus, LibrarySection, ShelfResource, ShelfStatus, TransferTarget, TrashItem } from "@/types";
 
@@ -107,7 +108,7 @@ const filteredResources = computed(() => {
   const needle = query.value.trim().toLocaleLowerCase();
   if (!needle) return sectionResources.value;
   return sectionResources.value.filter(resource =>
-    `${resource.name} ${resource.description || ""} ${resource.subtype || ""} ${resource.sourceFilename}`.toLocaleLowerCase().includes(needle),
+    `${resource.name} ${resource.description || ""} ${resource.subtype || ""} ${presetTypes[resource.subtype || ""] || ""} ${resource.sourceFilename}`.toLocaleLowerCase().includes(needle),
   );
 });
 

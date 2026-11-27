@@ -9,6 +9,8 @@ import {
   DialogRoot,
   DialogTitle,
 } from "reka-ui";
+import PresetReader from "@/components/PresetReader.vue";
+import { presetTypes } from "@/lib/presets";
 import CharacterBookPanel from "@/components/CharacterBookPanel.vue";
 import ShelfButton from "@/components/ui/ShelfButton.vue";
 import ShelfIconButton from "@/components/ui/ShelfIconButton.vue";
@@ -18,16 +20,6 @@ import type { ShelfResource } from "@/types";
 defineProps<{ open: boolean; resource: ShelfResource | null; deleting: boolean }>();
 const emit = defineEmits<{ "update:open": [open: boolean]; remove: [resource: ShelfResource]; transfer: [resource: ShelfResource] }>();
 
-const subtypeLabels: Record<string, string> = {
-  openai: "Chat Completion",
-  instruct: "Instruct Template",
-  context: "Context Template",
-  "system-prompt": "System Prompt",
-  reasoning: "Reasoning Template",
-  textgen: "Text Generation",
-  novel: "NovelAI",
-  kobold: "Kobold",
-};
 </script>
 
 <template>
@@ -52,7 +44,7 @@ const subtypeLabels: Record<string, string> = {
             </span>
             <div class="min-w-0">
               <p class="mb-1 text-[9px] font-semibold uppercase tracking-[.13em] text-shelf-quiet">
-                {{ resource.kind === "worldbook" ? "Worldbook" : subtypeLabels[resource.subtype || ""] || "Preset" }}
+                {{ resource.kind === "worldbook" ? "Worldbook" : presetTypes[resource.subtype || ""] || "Preset" }}
               </p>
               <h2 class="truncate text-[28px] font-semibold tracking-[-.035em] text-shelf-text">{{ resource.name }}</h2>
               <p v-if="resource.description" class="mt-1 text-[11px] text-shelf-muted">{{ resource.description }}</p>
@@ -68,28 +60,7 @@ const subtypeLabels: Record<string, string> = {
             character-name="Character"
           />
 
-          <template v-else-if="resource.preset">
-            <section v-if="resource.preset.fields.length">
-              <div class="mb-3 flex items-center justify-between">
-                <h3 class="text-[11px] font-semibold uppercase tracking-[.11em] text-shelf-muted">参数摘要</h3>
-                <span class="text-[9px] text-shelf-quiet">{{ resource.preset.fieldCount }} 个原始字段</span>
-              </div>
-              <div class="grid grid-cols-2 gap-2.5 max-[680px]:grid-cols-1">
-                <div v-for="field in resource.preset.fields" :key="field.key" class="rounded-lg border border-shelf-line bg-white/[.018] px-4 py-3">
-                  <p class="text-[9px] uppercase tracking-[.08em] text-shelf-quiet">{{ field.label }}</p>
-                  <p class="mt-1 break-words font-mono text-[11px] leading-5 text-shelf-text-soft">{{ field.value }}</p>
-                </div>
-              </div>
-            </section>
-
-            <section v-if="resource.preset.textBlocks.length" class="mt-7 space-y-4">
-              <h3 class="text-[11px] font-semibold uppercase tracking-[.11em] text-shelf-muted">模板内容</h3>
-              <div v-for="block in resource.preset.textBlocks" :key="block.key">
-                <p class="mb-2 text-[9px] uppercase tracking-[.08em] text-shelf-quiet">{{ block.label }}</p>
-                <pre class="shelf-scrollbar max-h-[280px] overflow-auto whitespace-pre-wrap rounded-lg border border-shelf-line bg-shelf-canvas p-4 font-mono text-[11px] leading-6 text-shelf-text-soft">{{ block.value }}</pre>
-              </div>
-            </section>
-          </template>
+          <PresetReader v-else-if="resource.kind === 'preset'" :key="resource.id" :id="resource.id" :subtype="resource.subtype" />
 
           <section class="mt-8 border-t border-shelf-line pt-5">
             <div class="grid grid-cols-2 gap-x-7 gap-y-4 text-[10px] text-shelf-muted max-[680px]:grid-cols-1">
@@ -98,7 +69,7 @@ const subtypeLabels: Record<string, string> = {
               <div><small class="mb-1 text-[9px] uppercase tracking-[.1em] text-shelf-quiet">Source size</small><span class="font-mono">{{ formatSize(resource.sourceSize) }}</span></div>
               <div><small class="mb-1 flex items-center gap-1.5 text-[9px] uppercase tracking-[.1em] text-shelf-quiet"><Fingerprint :size="13" />SHA-256</small><span class="block truncate font-mono" :title="resource.sourceHash">{{ resource.sourceHash }}</span></div>
             </div>
-            <div class="mt-5 flex items-center gap-2 border-t border-shelf-line pt-4">
+            <div class="mt-5 flex flex-wrap items-center gap-2 border-t border-shelf-line pt-4">
               <a :href="`${resource.sourceUrl}?download=1`" class="inline-flex h-9 items-center gap-2 rounded-lg border border-shelf-line bg-white/[.025] px-3 text-[11px] font-medium text-shelf-text-soft no-underline transition hover:border-shelf-line-strong hover:bg-white/[.05]"><Download :size="15" />导出原始文件</a>
               <ShelfButton :icon="QrCode" @click="emit('transfer', resource)">二维码传输</ShelfButton>
               <ShelfButton :icon="Trash2" variant="danger" :disabled="deleting" class="ml-auto" @click="emit('remove', resource)">{{ deleting ? "正在移除…" : "移至 Shelf Trash" }}</ShelfButton>

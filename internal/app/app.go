@@ -15,7 +15,9 @@ import (
 	"github.com/zvensmoluya/tavern-shelf/internal/connector"
 	"github.com/zvensmoluya/tavern-shelf/internal/importer"
 	"github.com/zvensmoluya/tavern-shelf/internal/library"
+	"github.com/zvensmoluya/tavern-shelf/internal/manifest"
 	"github.com/zvensmoluya/tavern-shelf/internal/paths"
+	"github.com/zvensmoluya/tavern-shelf/internal/resource"
 	"github.com/zvensmoluya/tavern-shelf/internal/scanner"
 	"github.com/zvensmoluya/tavern-shelf/internal/store"
 	"github.com/zvensmoluya/tavern-shelf/internal/transfer"
@@ -262,12 +264,22 @@ func (a *App) ListResources(ctx context.Context, kind string) ([]library.Resourc
 }
 
 func (a *App) GetResource(ctx context.Context, id string) (library.Resource, error) {
-	resource, err := a.Store.GetResource(ctx, id)
+	item, err := a.Store.GetResource(ctx, id)
 	if err != nil {
 		return library.Resource{}, err
 	}
-	enrichResource(&resource)
-	return resource, nil
+	if item.Kind == library.ResourcePreset && (item.Preset == nil || item.Preset.SchemaVersion < manifest.PresetSchemaVersion) {
+		parsed, err := resource.RebuildPreset(a.Paths.Library, item.SourceRelPath, item.SourceHash, item.Name)
+		if err != nil {
+			return library.Resource{}, err
+		}
+		item.Preset, item.Description = parsed.Preset, parsed.Description
+		if err := a.Store.UpdatePreset(ctx, item); err != nil {
+			return library.Resource{}, err
+		}
+	}
+	enrichResource(&item)
+	return item, nil
 }
 
 func (a *App) SourcePath(ctx context.Context, id string) (library.Character, string, error) {

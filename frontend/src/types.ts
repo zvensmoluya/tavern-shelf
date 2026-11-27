@@ -125,16 +125,30 @@ export interface CharacterOrganization {
 
 export interface PresetField {
   key: string;
-  label: string;
   value: string;
+  format?: "json" | "literal" | "entries";
+  entries?: { name: string; fields: PresetField[] }[];
+}
+
+export interface PresetPrompt {
+  identifier?: string;
+  name?: string;
+  role?: string;
+  content?: string;
+  marker?: boolean;
+  fields?: PresetField[];
+}
+
+export interface PresetReference {
+  identifier: string;
+  enabled?: boolean;
 }
 
 export interface PresetManifest {
-  type: string;
-  fieldCount: number;
-  promptCount?: number;
-  fields: PresetField[];
-  textBlocks: PresetField[];
+  schemaVersion: number;
+  prompts?: PresetPrompt[];
+  orders?: { characterId?: string; entries: PresetReference[] }[];
+  sections?: { key: string; fields: PresetField[] }[];
 }
 
 export interface ShelfResource {

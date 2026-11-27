@@ -189,10 +189,7 @@ source_size, imported_at, manifest_json, content_hash, identity_key, group_id, g
 }
 
 func (s *Store) CreateResource(ctx context.Context, resource library.Resource) error {
-	details, err := json.Marshal(struct {
-		Worldbook *manifest.CharacterBook `json:"worldbook,omitempty"`
-		Preset    *manifest.Preset        `json:"preset,omitempty"`
-	}{Worldbook: resource.Worldbook, Preset: resource.Preset})
+	details, err := encodeResourceDetails(resource)
 	if err != nil {
 		return fmt.Errorf("encode resource details: %w", err)
 	}
@@ -207,6 +204,33 @@ source_rel_path, source_size, imported_at, details_json
 	)
 	if err != nil {
 		return fmt.Errorf("insert resource: %w", err)
+	}
+	return nil
+}
+
+func encodeResourceDetails(resource library.Resource) ([]byte, error) {
+	return json.Marshal(struct {
+		Worldbook *manifest.CharacterBook `json:"worldbook,omitempty"`
+		Preset    *manifest.Preset        `json:"preset,omitempty"`
+	}{Worldbook: resource.Worldbook, Preset: resource.Preset})
+}
+
+func (s *Store) UpdatePreset(ctx context.Context, resource library.Resource) error {
+	details, err := encodeResourceDetails(resource)
+	if err != nil {
+		return fmt.Errorf("encode rebuilt preset: %w", err)
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE resources SET details_json = ?, description = ?
+WHERE id = ? AND source_hash = ? AND kind = 'preset'`, string(details), resource.Description, resource.ID, resource.SourceHash)
+	if err != nil {
+		return fmt.Errorf("store rebuilt preset: %w", err)
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("inspect rebuilt preset update: %w", err)
+	}
+	if count == 0 {
+		return ErrNotFound
 	}
 	return nil
 }
@@ -232,7 +256,7 @@ func (s *Store) SetImportedAt(ctx context.Context, kind, id string, importedAt t
 
 func (s *Store) ListResources(ctx context.Context, kind string) ([]library.Resource, error) {
 	query := `SELECT id, source_hash, kind, subtype, name, description, source_filename,
-source_rel_path, source_size, imported_at, details_json FROM resources`
+source_rel_path, source_size, imported_at, CASE WHEN kind = 'preset' THEN '{}' ELSE details_json END FROM resources`
 	args := []any{}
 	if kind != "" {
 		query += " WHERE kind = ?"

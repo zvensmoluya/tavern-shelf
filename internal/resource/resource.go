@@ -194,24 +194,6 @@ var presetSignatures = []presetSignature{
 	{typeName: "kobold", required: [][]string{{"sampler_order", "rep_pen", "temp"}}},
 }
 
-var fieldLabels = map[string]string{
-	"chat_completion_source": "API", "openai_model": "OpenAI model", "claude_model": "Claude model",
-	"google_model": "Google model", "openrouter_model": "OpenRouter model", "temperature": "Temperature",
-	"temp": "Temperature", "top_p": "Top P", "top_k": "Top K", "min_p": "Min P", "top_a": "Top A",
-	"frequency_penalty": "Frequency penalty", "presence_penalty": "Presence penalty", "repetition_penalty": "Repetition penalty",
-	"rep_pen": "Repetition penalty", "openai_max_context": "Context size", "max_context": "Context size",
-	"openai_max_tokens": "Response tokens", "max_length": "Max length", "names_behavior": "Names behavior",
-	"wrap": "Wrap sequences", "macro": "Enable macros", "skip_examples": "Skip examples",
-	"use_stop_strings": "Use stop strings", "names_as_stop_strings": "Names as stop strings",
-}
-
-var textLabels = map[string]string{
-	"content": "System prompt", "post_history": "Post-history prompt", "story_string": "Story string",
-	"input_sequence": "Input sequence", "output_sequence": "Output sequence", "system_sequence": "System sequence",
-	"stop_sequence": "Stop sequence", "input_suffix": "Input suffix", "output_suffix": "Output suffix",
-	"system_suffix": "System suffix", "prefix": "Prefix", "suffix": "Suffix", "separator": "Separator",
-}
-
 func parsePreset(object map[string]json.RawMessage, fallbackName string) (Parsed, bool) {
 	subtype := ""
 	for _, signature := range presetSignatures {
@@ -227,33 +209,7 @@ func parsePreset(object map[string]json.RawMessage, fallbackName string) (Parsed
 	if name == "" {
 		name = strings.TrimSpace(fallbackName)
 	}
-	preset := &manifest.Preset{Type: subtype, FieldCount: len(object), Fields: []manifest.PresetField{}, TextBlocks: []manifest.PresetField{}}
-	if prompts, ok := object["prompts"]; ok {
-		var values []json.RawMessage
-		if json.Unmarshal(prompts, &values) == nil {
-			preset.PromptCount = len(values)
-		}
-	}
-	fieldKeys := make([]string, 0, len(fieldLabels))
-	for key := range fieldLabels {
-		fieldKeys = append(fieldKeys, key)
-	}
-	sort.Strings(fieldKeys)
-	for _, key := range fieldKeys {
-		if value, ok := primitiveValue(object[key]); ok {
-			preset.Fields = append(preset.Fields, manifest.PresetField{Key: key, Label: fieldLabels[key], Value: value})
-		}
-	}
-	textKeys := make([]string, 0, len(textLabels))
-	for key := range textLabels {
-		textKeys = append(textKeys, key)
-	}
-	sort.Strings(textKeys)
-	for _, key := range textKeys {
-		if value := strings.TrimSpace(readString(object[key])); value != "" {
-			preset.TextBlocks = append(preset.TextBlocks, manifest.PresetField{Key: key, Label: textLabels[key], Value: value})
-		}
-	}
+	preset := projectPreset(object, subtype)
 	description := presetDescription(subtype, preset)
 	return Parsed{Kind: library.ResourcePreset, Subtype: subtype, Name: name, Description: description, Preset: preset}, true
 }
@@ -274,35 +230,10 @@ func matchesAnySignature(object map[string]json.RawMessage, signatures [][]strin
 	return false
 }
 
-func primitiveValue(raw json.RawMessage) (string, bool) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || trimmed[0] == '{' || trimmed[0] == '[' {
-		return "", false
-	}
-	if trimmed[0] == '"' {
-		value := readString(trimmed)
-		return strings.TrimSpace(value), strings.TrimSpace(value) != ""
-	}
-	return string(trimmed), true
-}
-
 func readString(raw json.RawMessage) string {
 	var value string
 	_ = json.Unmarshal(raw, &value)
 	return value
-}
-
-func presetDescription(subtype string, preset *manifest.Preset) string {
-	labels := map[string]string{
-		"openai": "Chat Completion preset", "instruct": "Instruct template", "context": "Context template",
-		"system-prompt": "System prompt", "reasoning": "Reasoning template", "textgen": "Text generation preset",
-		"novel": "NovelAI preset", "kobold": "Kobold preset",
-	}
-	description := labels[subtype]
-	if preset.PromptCount > 0 {
-		description += fmt.Sprintf(" · %d prompts", preset.PromptCount)
-	}
-	return description
 }
 
 func cleanStrings(values []string) []string {

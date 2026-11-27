@@ -1,30 +1,18 @@
 <script setup lang="ts">
 import { BookOpenText, Braces, SlidersHorizontal } from "@lucide/vue";
+import { presetTypes } from "@/lib/presets";
 import { computed } from "vue";
 import type { ShelfResource } from "@/types";
 
 const props = defineProps<{ resource: ShelfResource }>();
 defineEmits<{ open: [resource: ShelfResource] }>();
 
-const subtypeLabels: Record<string, string> = {
-  openai: "Chat Completion",
-  instruct: "Instruct",
-  context: "Context",
-  "system-prompt": "System Prompt",
-  reasoning: "Reasoning",
-  textgen: "Text Generation",
-  novel: "NovelAI",
-  kobold: "Kobold",
-};
-
 const meta = computed(() => {
   if (props.resource.kind === "worldbook") {
     const book = props.resource.worldbook;
     return `${book?.entryCount || 0} 条目 · ${book?.enabledEntryCount || 0} 启用`;
   }
-  const preset = props.resource.preset;
-  const label = subtypeLabels[props.resource.subtype || ""] || props.resource.subtype || "Preset";
-  return preset?.promptCount ? `${label} · ${preset.promptCount} prompts` : label;
+  return presetTypes[props.resource.subtype || ""] || props.resource.subtype || "预设";
 });
 </script>
 

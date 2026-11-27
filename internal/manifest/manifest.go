@@ -101,18 +101,49 @@ type Interaction struct {
 	Markers                 []string `json:"markers"`
 }
 
+const PresetSchemaVersion = 1
+
 type Preset struct {
-	Type        string        `json:"type"`
-	FieldCount  int           `json:"fieldCount"`
-	PromptCount int           `json:"promptCount,omitempty"`
-	Fields      []PresetField `json:"fields"`
-	TextBlocks  []PresetField `json:"textBlocks"`
+	SchemaVersion int             `json:"schemaVersion"`
+	Prompts       []PresetPrompt  `json:"prompts,omitempty"`
+	Orders        []PresetOrder   `json:"orders,omitempty"`
+	Sections      []PresetSection `json:"sections,omitempty"`
+}
+
+type PresetPrompt struct {
+	Identifier string        `json:"identifier,omitempty"`
+	Name       string        `json:"name,omitempty"`
+	Role       string        `json:"role,omitempty"`
+	Content    string        `json:"content,omitempty"`
+	Marker     bool          `json:"marker,omitempty"`
+	Fields     []PresetField `json:"fields,omitempty"`
+}
+
+type PresetOrder struct {
+	CharacterID string            `json:"characterId,omitempty"`
+	Entries     []PresetReference `json:"entries"`
+}
+
+type PresetReference struct {
+	Identifier string `json:"identifier"`
+	Enabled    *bool  `json:"enabled,omitempty"`
+}
+
+type PresetSection struct {
+	Key    string        `json:"key"`
+	Fields []PresetField `json:"fields"`
+}
+
+type PresetEntry struct {
+	Name   string        `json:"name"`
+	Fields []PresetField `json:"fields"`
 }
 
 type PresetField struct {
-	Key   string `json:"key"`
-	Label string `json:"label"`
-	Value string `json:"value"`
+	Entries []PresetEntry `json:"entries,omitempty"`
+	Key     string        `json:"key"`
+	Value   string        `json:"value"`
+	Format  string        `json:"format,omitempty"`
 }
 
 func (c Content) Empty() bool {

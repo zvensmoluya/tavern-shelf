@@ -35,6 +35,7 @@ export const api = {
   }),
   removeCollection: (id: string) => request<void>(`/api/collections/${encodeURIComponent(id)}`, { method: "DELETE" }),
   listResources: () => request<ShelfResource[]>("/api/resources"),
+  getResource: (id: string, signal: AbortSignal) => request<ShelfResource>(`/api/resources/${encodeURIComponent(id)}`, { signal }),
   status: () => request<ShelfStatus>("/api/status"),
   connectorStatus: () => request<ConnectorStatus>("/api/connector"),
   beginConnectorPairing: () => request<ConnectorPairing>("/api/connector/pairing", { method: "POST" }),
