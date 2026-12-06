@@ -15,6 +15,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+var ErrEditConflict = errors.New("这张卡已在其他窗口修改。请保留需要的文字，重新打开编辑页")
+
 var ErrNotFound = errors.New("character not found")
 
 type Store struct {
@@ -107,6 +109,9 @@ CREATE INDEX IF NOT EXISTS idx_collection_characters_character ON collection_cha
 	}
 	if _, err := s.db.ExecContext(ctx, "ALTER TABLE characters ADD COLUMN manifest_json TEXT NOT NULL DEFAULT '{}'"); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
 		return fmt.Errorf("add content manifest column: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, "ALTER TABLE characters ADD COLUMN personal_revision TEXT NOT NULL DEFAULT ''"); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column") {
+		return fmt.Errorf("add personal revision: %w", err)
 	}
 	return s.migrateAssociations(ctx)
 }
@@ -210,9 +215,26 @@ source_rel_path, source_size, imported_at, details_json
 
 func encodeResourceDetails(resource library.Resource) ([]byte, error) {
 	return json.Marshal(struct {
-		Worldbook *manifest.CharacterBook `json:"worldbook,omitempty"`
-		Preset    *manifest.Preset        `json:"preset,omitempty"`
-	}{Worldbook: resource.Worldbook, Preset: resource.Preset})
+		Origins   library.WorldbookOrigins `json:"origins,omitempty"`
+		Worldbook *manifest.CharacterBook  `json:"worldbook,omitempty"`
+		Preset    *manifest.Preset         `json:"preset,omitempty"`
+	}{Origins: resource.Origins, Worldbook: resource.Worldbook, Preset: resource.Preset})
+}
+
+func (s *Store) MergeWorldbookOrigins(ctx context.Context, id string, origins library.WorldbookOrigins) error {
+	patch, err := json.Marshal(map[string]library.WorldbookOrigins{"origins": origins})
+	if err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE resources SET details_json=json_patch(details_json, ?) WHERE id=? AND kind='worldbook'`, string(patch), id)
+	if err != nil {
+		return fmt.Errorf("save worldbook origins: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return ErrNotFound
+	}
+	return err
 }
 
 func (s *Store) UpdatePreset(ctx context.Context, resource library.Resource) error {
@@ -321,7 +343,7 @@ func (s *Store) List(ctx context.Context) ([]library.Character, error) {
 	const query = `SELECT id, source_hash, name, creator, spec, spec_version, tags_json,
 has_worldbook, has_regex, has_extensions, has_interactive, source_format,
 source_is_image, source_filename, source_rel_path, source_size, imported_at
- , manifest_json, content_hash, identity_key, group_id, group_reason, cover_hash
+ , manifest_json, content_hash, identity_key, group_id, group_reason, cover_hash, personal_revision
 FROM characters ORDER BY imported_at DESC, name COLLATE NOCASE`
 	rows, err := s.db.QueryContext(ctx, query)
 	if err != nil {
@@ -346,7 +368,7 @@ func (s *Store) Get(ctx context.Context, id string) (library.Character, error) {
 	const query = `SELECT id, source_hash, name, creator, spec, spec_version, tags_json,
 has_worldbook, has_regex, has_extensions, has_interactive, source_format,
 source_is_image, source_filename, source_rel_path, source_size, imported_at
- , manifest_json, content_hash, identity_key, group_id, group_reason, cover_hash
+ , manifest_json, content_hash, identity_key, group_id, group_reason, cover_hash, personal_revision
 FROM characters WHERE id = ?`
 	character, err := scanCharacter(s.db.QueryRowContext(ctx, query, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -359,7 +381,7 @@ func (s *Store) GetByHash(ctx context.Context, hash string) (library.Character, 
 	const query = `SELECT id, source_hash, name, creator, spec, spec_version, tags_json,
 has_worldbook, has_regex, has_extensions, has_interactive, source_format,
 source_is_image, source_filename, source_rel_path, source_size, imported_at
- , manifest_json, content_hash, identity_key, group_id, group_reason, cover_hash
+ , manifest_json, content_hash, identity_key, group_id, group_reason, cover_hash, personal_revision
 FROM characters WHERE source_hash = ?`
 	character, err := scanCharacter(s.db.QueryRowContext(ctx, query, hash))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -438,12 +460,14 @@ func scanResource(row scanner) (library.Resource, error) {
 		return library.Resource{}, fmt.Errorf("decode resource import time: %w", err)
 	}
 	var details struct {
-		Worldbook json.RawMessage `json:"worldbook"`
-		Preset    json.RawMessage `json:"preset"`
+		Origins   library.WorldbookOrigins `json:"origins"`
+		Worldbook json.RawMessage          `json:"worldbook"`
+		Preset    json.RawMessage          `json:"preset"`
 	}
 	if err := json.Unmarshal([]byte(detailsJSON), &details); err != nil {
 		return library.Resource{}, fmt.Errorf("decode resource details: %w", err)
 	}
+	resource.Origins = details.Origins
 	if len(details.Worldbook) > 0 && string(details.Worldbook) != "null" {
 		if err := json.Unmarshal(details.Worldbook, &resource.Worldbook); err != nil {
 			return library.Resource{}, fmt.Errorf("decode worldbook details: %w", err)
@@ -459,13 +483,13 @@ func scanResource(row scanner) (library.Resource, error) {
 
 func scanCharacter(row scanner) (library.Character, error) {
 	var character library.Character
-	var tags, imported, contentManifest string
+	var tags, imported, contentManifest, personal string
 	var worldbook, regex, extensions, interactive, image bool
 	err := row.Scan(
 		&character.ID, &character.SourceHash, &character.Name, &character.Creator,
 		&character.Spec, &character.SpecVersion, &tags, &worldbook, &regex,
 		&extensions, &interactive, &character.SourceFormat, &image,
-		&character.SourceFilename, &character.SourceRelPath, &character.SourceSize, &imported, &contentManifest, &character.ContentHash, &character.IdentityKey, &character.GroupID, &character.GroupReason, &character.CoverHash,
+		&character.SourceFilename, &character.SourceRelPath, &character.SourceSize, &imported, &contentManifest, &character.ContentHash, &character.IdentityKey, &character.GroupID, &character.GroupReason, &character.CoverHash, &personal,
 	)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -488,7 +512,34 @@ func scanCharacter(row scanner) (library.Character, error) {
 	if err := json.Unmarshal([]byte(contentManifest), &character.Manifest); err != nil {
 		return library.Character{}, fmt.Errorf("decode content manifest: %w", err)
 	}
+	if personal != "" {
+		if err := json.Unmarshal([]byte(personal), &character.Personal); err != nil {
+			return library.Character{}, fmt.Errorf("read personal revision: %w", err)
+		}
+		character.PersonalManifest = &character.Personal.Manifest
+	}
 	return character, nil
+}
+
+func (s *Store) SetPersonal(ctx context.Context, id, expected string, revision *library.PersonalRevision) error {
+	payload := ""
+	if revision != nil {
+		b, err := json.Marshal(revision)
+		if err != nil {
+			return err
+		}
+		payload = string(b)
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE characters SET personal_revision=? WHERE id=?
+ AND coalesce(json_extract(nullif(personal_revision,''),'$.hash'),source_hash)=?`, payload, id, expected)
+	if err != nil {
+		return fmt.Errorf("save personal revision: %w", err)
+	}
+	count, err := result.RowsAffected()
+	if err == nil && count == 0 {
+		return ErrEditConflict
+	}
+	return err
 }
 
 func IsUniqueViolation(err error) bool {

@@ -1,6 +1,6 @@
 # Tavern Shelf Transfer Protocol v1
 
-Tavern Shelf uses a short-lived HTTP URL as its QR payload. The receiving app scans the QR code, fetches the transfer manifest, downloads the original source, verifies its SHA-256 digest, and then imports it using its own parser.
+Tavern Shelf uses a short-lived HTTP URL as its QR payload. The receiving app scans the QR code, fetches the transfer manifest, downloads the selected file (the saved personal revision for an edited character), verifies its SHA-256 digest, and then imports it using its own parser.
 
 The protocol transfers one source file per session. It does not expose the Shelf library API or a filesystem path.
 
@@ -52,7 +52,7 @@ Fields:
 | `size` | Expected source byte length. |
 | `sha256` | Lowercase SHA-256 digest of the source bytes. |
 | `mediaType` | Source MIME type. Treat it as a hint and still parse safely. |
-| `sourceUrl` | Absolute URL for the original source bytes. Its authority is selected from the addresses advertised by the session, never from an untrusted HTTP `Host` value. |
+| `sourceUrl` | Absolute URL for the bytes identified by this manifest. Its authority is selected from the addresses advertised by the session, never from an untrusted HTTP `Host` value. |
 | `expiresAt` | RFC 3339 session expiry. |
 
 ## Download and import

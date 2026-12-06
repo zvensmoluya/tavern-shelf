@@ -318,6 +318,8 @@ V0 至少需要：
 角色 A   角色 B   角色 C
 ```
 
+用户可从角色详情主动将当前已保存的内嵌世界书另存为独立资源。记录来源，保留完整条目与扩展；仅能保留在原始数据中的设置需在另存前列出。副本与角色卡分别管理。
+
 ## Character Detail
 
 点击角色能够看到基本信息。
@@ -448,7 +450,7 @@ V0 不做：
 - 点赞；
 - 创作者系统；
 - Tavern Player 专属角色卡格式；
-- Character Editor；
+- 从零制卡和完整创作工作台。收藏卡可保存个人文本修订，并添加备用开场；
 - Worldbook Editor；
 - Regex Editor；
 - Tavern Helper runtime；

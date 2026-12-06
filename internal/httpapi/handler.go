@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/zvensmoluya/tavern-shelf/internal/app"
+	"github.com/zvensmoluya/tavern-shelf/internal/card"
 	"github.com/zvensmoluya/tavern-shelf/internal/library"
 	"github.com/zvensmoluya/tavern-shelf/internal/store"
 	"github.com/zvensmoluya/tavern-shelf/internal/transfer"
@@ -37,6 +40,77 @@ func HandlerWithConnectorOrigins(application *app.App, connectorOrigins []string
 		return nil, fmt.Errorf("open embedded UI: %w", err)
 	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/characters/{id}/worldbook", func(w http.ResponseWriter, r *http.Request) {
+		mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if mediaType != "application/json" {
+			writeError(w, http.StatusUnsupportedMediaType, errors.New("请使用 JSON 提交书名"))
+			return
+		}
+		var req struct {
+			Name         string `json:"name"`
+			Confirmation string `json:"confirmation"`
+		}
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&req); err != nil || dec.Decode(&struct{}{}) != io.EOF {
+			writeError(w, http.StatusBadRequest, errors.New("无效的另存请求"))
+			return
+		}
+		result, err := application.CopyWorldbook(r.Context(), r.PathValue("id"), req.Name, req.Confirmation)
+		var review *app.WorldbookReview
+		if errors.As(err, &review) {
+			writeJSON(w, http.StatusOK, map[string]any{"review": review})
+			return
+		}
+		if errors.Is(err, store.ErrNotFound) {
+			writeStoreError(w, err)
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusUnprocessableEntity, err)
+			return
+		}
+		status := http.StatusCreated
+		if result.Duplicate {
+			status = http.StatusOK
+		}
+		writeJSON(w, status, map[string]any{"id": result.Resource.ID, "name": result.Name, "duplicate": result.Duplicate})
+	})
+	mux.HandleFunc("GET /api/characters/{id}/editor", func(w http.ResponseWriter, r *http.Request) {
+		editor, err := application.Editor(r.Context(), r.PathValue("id"))
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				writeStoreError(w, err)
+			} else {
+				writeError(w, http.StatusUnprocessableEntity, err)
+			}
+			return
+		}
+		writeJSON(w, http.StatusOK, editor)
+	})
+	mux.HandleFunc("PUT /api/characters/{id}/editor", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Revision string      `json:"revision"`
+			Edits    *card.Edits `json:"edits"`
+		}
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, card.MaxSourceSize))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&req); err != nil || req.Edits == nil || req.Revision == "" || dec.Decode(&struct{}{}) != io.EOF {
+			writeError(w, http.StatusBadRequest, errors.New("无效的角色卡修改"))
+			return
+		}
+		if err := application.SavePersonal(r.Context(), r.PathValue("id"), req.Revision, *req.Edits); err != nil {
+			status := http.StatusUnprocessableEntity
+			if errors.Is(err, app.ErrEditConflict) {
+				status = http.StatusConflict
+			} else if errors.Is(err, store.ErrNotFound) {
+				status = http.StatusNotFound
+			}
+			writeError(w, status, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("PUT /api/characters/{id}/association", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Action string `json:"action"`
@@ -532,8 +606,12 @@ func HandlerWithConnectorOrigins(application *app.App, connectorOrigins []string
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
+		// The text editor mounts its layout stylesheet when a card is opened.
+		nonce := rand.Text()
+		w.Header().Set("Content-Security-Policy", shelfCSP+"; style-src-elem 'self' 'nonce-"+nonce+"'")
+		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(index)
+		_, _ = w.Write(bytes.Replace(index, []byte("__SHELF_STYLE_NONCE__"), []byte(nonce), 1))
 	})
 	return securityHeaders(mux), nil
 }
@@ -549,11 +627,13 @@ func decodeDirectory(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return request.Path, true
 }
 
+const shelfCSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'"
+
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'")
+		w.Header().Set("Content-Security-Policy", shelfCSP)
 		next.ServeHTTP(w, r)
 	})
 }

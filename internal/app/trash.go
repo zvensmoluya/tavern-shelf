@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/zvensmoluya/tavern-shelf/internal/card"
+	"github.com/zvensmoluya/tavern-shelf/internal/library"
 	resourceparser "github.com/zvensmoluya/tavern-shelf/internal/resource"
 )
 
@@ -28,13 +29,15 @@ type TrashItem struct {
 }
 
 type trashMetadata struct {
-	GroupID        string    `json:"groupId,omitempty"`
-	GroupReason    string    `json:"groupReason,omitempty"`
-	ImportedAt     time.Time `json:"importedAt,omitempty"`
-	Kind           string    `json:"kind"`
-	Name           string    `json:"name"`
-	SourceFilename string    `json:"sourceFilename"`
-	DeletedAt      time.Time `json:"deletedAt"`
+	Origins        library.WorldbookOrigins `json:"origins,omitempty"`
+	Edits          *card.Edits              `json:"personalEdits,omitempty"`
+	GroupID        string                   `json:"groupId,omitempty"`
+	GroupReason    string                   `json:"groupReason,omitempty"`
+	ImportedAt     time.Time                `json:"importedAt,omitempty"`
+	Kind           string                   `json:"kind"`
+	Name           string                   `json:"name"`
+	SourceFilename string                   `json:"sourceFilename"`
+	DeletedAt      time.Time                `json:"deletedAt"`
 }
 
 func (a *App) ListTrash() ([]TrashItem, error) {
@@ -78,11 +81,21 @@ func (a *App) RestoreTrash(ctx context.Context, id string) (RestoreSummary, erro
 	if err != nil {
 		return RestoreSummary{}, err
 	}
+	var metadata trashMetadata
+	raw, readErr := os.ReadFile(filepath.Join(directory, trashMetadataFilename))
+	if readErr != nil && !os.IsNotExist(readErr) {
+		return RestoreSummary{}, readErr
+	}
+	if readErr == nil {
+		if err := json.Unmarshal(raw, &metadata); err != nil {
+			return RestoreSummary{}, fmt.Errorf("read restored metadata: %w", err)
+		}
+	}
 	file, err := os.Open(source)
 	if err != nil {
 		return RestoreSummary{}, fmt.Errorf("open Trash source: %w", err)
 	}
-	result, importErr := a.importReader(ctx, item.SourceFilename, file, maxBackupItemSize, errBackupItemTooLarge, "trash-restore-", false)
+	result, importErr := a.importReader(ctx, item.SourceFilename, file, maxBackupItemSize, errBackupItemTooLarge, "trash-restore-", false, metadata.Origins)
 	closeErr := file.Close()
 	if importErr != nil {
 		return RestoreSummary{}, fmt.Errorf("restore Trash source: %w", importErr)
@@ -90,17 +103,12 @@ func (a *App) RestoreTrash(ctx context.Context, id string) (RestoreSummary, erro
 	if closeErr != nil {
 		return RestoreSummary{}, fmt.Errorf("close Trash source: %w", closeErr)
 	}
-	if !result.Duplicate {
-		var metadata trashMetadata
-		raw, readErr := os.ReadFile(filepath.Join(directory, trashMetadataFilename))
-		if readErr == nil {
-			if err := json.Unmarshal(raw, &metadata); err != nil {
-				return RestoreSummary{}, fmt.Errorf("read restored metadata: %w", err)
-			}
-			sourceID := result.Character.ID
-			if sourceID == "" {
-				sourceID = result.Resource.ID
-			}
+	if readErr == nil {
+		sourceID := result.Character.ID
+		if sourceID == "" {
+			sourceID = result.Resource.ID
+		}
+		if !result.Duplicate {
 			if !metadata.ImportedAt.IsZero() {
 				if err := a.Store.SetImportedAt(ctx, result.Kind, sourceID, metadata.ImportedAt); err != nil {
 					return RestoreSummary{}, err
@@ -111,8 +119,11 @@ func (a *App) RestoreTrash(ctx context.Context, id string) (RestoreSummary, erro
 					return RestoreSummary{}, err
 				}
 			}
-		} else if !os.IsNotExist(readErr) {
-			return RestoreSummary{}, readErr
+		}
+		if result.Kind == "character" && metadata.Edits != nil {
+			if err := a.restorePersonal(ctx, sourceID, *metadata.Edits); err != nil {
+				return RestoreSummary{}, err
+			}
 		}
 	}
 	if err := os.RemoveAll(directory); err != nil {
@@ -176,7 +187,7 @@ func trashSource(directory string) (string, error) {
 		return "", fmt.Errorf("read Trash item: %w", err)
 	}
 	for _, entry := range entries {
-		if !entry.Type().IsRegular() {
+		if entry.Name() == trashMetadataFilename || !entry.Type().IsRegular() {
 			continue
 		}
 		extension := strings.ToLower(filepath.Ext(entry.Name()))

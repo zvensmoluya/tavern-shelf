@@ -80,6 +80,9 @@ func ConnectorHandler(application *app.App, allowedOrigins ...string) http.Handl
 		result := make([]map[string]any, 0, len(characters))
 		for _, character := range characters {
 			sourceURL := "/connector/v1/characters/" + character.ID + "/source"
+			if character.Personal != nil {
+				character.SourceSize = character.Personal.Size
+			}
 			result = append(result, map[string]any{
 				"id": character.ID, "name": character.Name, "creator": character.Creator,
 				"tags": character.Tags, "sourceFormat": character.SourceFormat,
@@ -91,7 +94,7 @@ func ConnectorHandler(application *app.App, allowedOrigins ...string) http.Handl
 		writeJSON(w, http.StatusOK, result)
 	})))
 	mux.Handle("GET /connector/v1/characters/{id}/source", requireConnectorAuth(application, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		character, sourcePath, err := application.SourcePath(r.Context(), r.PathValue("id"))
+		character, sourcePath, err := application.PlayablePath(r.Context(), r.PathValue("id"))
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				writeError(w, http.StatusNotFound, err)

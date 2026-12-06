@@ -37,6 +37,7 @@ type App struct {
 	workWG       sync.WaitGroup
 	stableFor    time.Duration
 	onLibraryHit func()
+	editMu       sync.Mutex
 	scanMu       sync.RWMutex
 	oneShotScan  OneShotScanStatus
 }
@@ -309,7 +310,7 @@ func (a *App) ResourceSourcePath(ctx context.Context, id string) (library.Resour
 func (a *App) resolveTransferSource(ctx context.Context, kind, id string) (transfer.Source, error) {
 	switch kind {
 	case "character":
-		character, path, err := a.SourcePath(ctx, id)
+		character, path, err := a.PlayablePath(ctx, id)
 		if err != nil {
 			return transfer.Source{}, err
 		}
@@ -338,6 +339,8 @@ func (a *App) resolveTransferSource(ctx context.Context, kind, id string) (trans
 // Delete moves a character's managed source to Shelf's Trash before removing
 // its database row. Nothing outside the managed Library can be touched.
 func (a *App) Delete(ctx context.Context, id string) error {
+	a.editMu.Lock()
+	defer a.editMu.Unlock()
 	character, source, err := a.SourcePath(ctx, id)
 	if err != nil {
 		return err
@@ -351,6 +354,9 @@ func (a *App) Delete(ctx context.Context, id string) error {
 		return fmt.Errorf("move character to Shelf Trash: %w", err)
 	}
 	metadata := trashMetadata{GroupID: character.GroupID, GroupReason: character.GroupReason, ImportedAt: character.ImportedAt, Kind: "character", Name: character.Name, SourceFilename: character.SourceFilename, DeletedAt: time.Now().UTC()}
+	if character.Personal != nil {
+		metadata.Edits = &character.Personal.Edits
+	}
 	if err := writeTrashMetadata(trashDir, metadata); err != nil {
 		_ = os.Rename(trashDir, managedDir)
 		return err
@@ -378,7 +384,7 @@ func (a *App) DeleteResource(ctx context.Context, id string) error {
 	if err := os.Rename(managedDir, trashDir); err != nil {
 		return fmt.Errorf("move resource to Shelf Trash: %w", err)
 	}
-	metadata := trashMetadata{ImportedAt: resource.ImportedAt, Kind: resource.Kind, Name: resource.Name, SourceFilename: resource.SourceFilename, DeletedAt: time.Now().UTC()}
+	metadata := trashMetadata{Origins: resource.Origins, ImportedAt: resource.ImportedAt, Kind: resource.Kind, Name: resource.Name, SourceFilename: resource.SourceFilename, DeletedAt: time.Now().UTC()}
 	if err := writeTrashMetadata(trashDir, metadata); err != nil {
 		_ = os.Rename(trashDir, managedDir)
 		return err
@@ -410,6 +416,11 @@ func (a *App) backfillManifests(ctx context.Context) error {
 		return fmt.Errorf("list characters for content manifest migration: %w", err)
 	}
 	for _, character := range characters {
+		if revision := character.Personal; revision != nil && revision.Manifest.Empty() {
+			if err := a.SavePersonal(ctx, character.ID, revision.Hash, revision.Edits); err != nil {
+				return fmt.Errorf("rebuild personal manifest: %w", err)
+			}
+		}
 		if !character.Manifest.Empty() && character.GroupID != "" {
 			continue
 		}

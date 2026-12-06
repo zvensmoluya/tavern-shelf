@@ -47,6 +47,7 @@ const emit = defineEmits<{ "update:open": [open: boolean]; remove: [resource: Sh
                 {{ resource.kind === "worldbook" ? "Worldbook" : presetTypes[resource.subtype || ""] || "Preset" }}
               </p>
               <h2 class="truncate text-[28px] font-semibold tracking-[-.035em] text-shelf-text">{{ resource.name }}</h2>
+              <p v-for="(origin, id) in resource.origins" :key="id" class="mt-1 break-words text-xs text-shelf-muted">来自角色卡《{{ origin.name }}》 · {{ origin.filename }}</p>
               <p v-if="resource.description" class="mt-1 text-[11px] text-shelf-muted">{{ resource.description }}</p>
             </div>
           </div>

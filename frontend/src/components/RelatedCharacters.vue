@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import { Check, Ellipsis, Undo2 } from "@lucide/vue";
+import { Check, Ellipsis, Pencil, Undo2 } from "@lucide/vue";
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui";
 import CharacterCover from "@/components/CharacterCover.vue";
 import ShelfButton from "@/components/ui/ShelfButton.vue";
@@ -11,7 +11,7 @@ import { formatImported } from "@/lib/format";
 import type { Character } from "@/types";
 
 const props = defineProps<{ character: Character; characters: Character[]; matchingIds: string[] }>();
-const emit = defineEmits<{ select: [id: string]; changed: [] }>();
+const emit = defineEmits<{ select: [id: string]; changed: []; edit: [] }>();
 const related = computed(() => membersOf(props.characters, props.character).filter(item => item.id !== props.character.id));
 const candidates = computed(() => props.characters.filter(item => groupID(item) !== groupID(props.character)));
 const choices = computed(() => membersOf(props.characters, props.character).sort((a, b) => Number(props.matchingIds.includes(b.id)) - Number(props.matchingIds.includes(a.id))));
@@ -58,9 +58,10 @@ async function change(action: string, destination = "") {
     <header class="mb-2 flex items-center gap-2">
       <p class="min-w-0 flex-1 text-[11px] text-shelf-muted">{{ related.length ? `关联卡 · ${choices.length} 张` : '当前原件' }}</p>
       <PopoverRoot v-model:open="menuOpen">
-        <PopoverTrigger as-child><ShelfIconButton :icon="Ellipsis" label="关联卡更多操作" :size="15" /></PopoverTrigger>
+        <PopoverTrigger as-child><ShelfIconButton :icon="Ellipsis" label="更多操作" :size="15" /></PopoverTrigger>
         <PopoverPortal>
           <PopoverContent align="end" :side-offset="6" class="z-[70] w-[min(320px,calc(100vw-32px))] rounded-xl border border-shelf-line-strong bg-shelf-surface p-4 text-[11px] shadow-2xl">
+            <ShelfButton class="mb-4 w-full" :icon="Pencil" @click="menuOpen = false; emit('edit')">编辑卡片</ShelfButton>
             <p class="mb-3 text-shelf-muted">只调整展示关联，每张卡的封面、收藏信息和原件分别保留。</p>
             <label v-if="candidates.length" class="block">关联到另一张卡
               <select v-model="target" aria-label="选择关联卡" class="mt-2 w-full rounded-md border border-shelf-line bg-shelf-raised p-2">
@@ -90,7 +91,7 @@ async function change(action: string, destination = "") {
     </div>
     <div class="mt-2 min-h-[64px] text-[11px] leading-5" aria-live="polite">
       <p class="break-all text-shelf-text-soft">{{ preview && preview.id !== character.id ? preview.sourceFilename : character.sourceFilename }}</p>
-      <p class="text-shelf-muted">{{ preview && preview.id !== character.id ? relation(preview) : '当前查看与下载的原件' }}</p>
+      <p class="text-shelf-muted">{{ preview && preview.id !== character.id ? relation(preview) : character.personalManifest ? '当前查看个人修订 · 下载保留原件' : '当前查看与下载的原件' }}</p>
       <p class="text-[10px] text-shelf-quiet">收藏于 {{ formatImported((preview || character).importedAt) }}<span v-if="!matchingIds.includes((preview || character).id)"> · 不符合当前书架筛选</span></p>
     </div>
     <p v-if="error && !menuOpen" role="alert" class="mt-2 text-[11px] text-red-300">{{ error }}</p>

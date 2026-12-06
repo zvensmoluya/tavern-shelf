@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { AlertCircle, BookOpenText, LoaderCircle, SearchX, SlidersHorizontal } from "@lucide/vue";
 import CharacterOrganizerBar from "@/components/CharacterOrganizerBar.vue";
 import CharacterDetailDialog from "@/components/CharacterDetailDialog.vue";
@@ -18,6 +18,7 @@ import { presetTypes } from "@/lib/presets";
 import { api } from "@/lib/api";
 import type { Character, CharacterOrganization, Collection, ConnectorPairing, ConnectorStatus, LibrarySection, ShelfResource, ShelfStatus, TransferTarget, TrashItem } from "@/types";
 
+const CharacterEditor = defineAsyncComponent(() => import("@/components/CharacterEditor.vue"));
 const characters = ref<Character[]>([]);
 const resources = ref<ShelfResource[]>([]);
 const collections = ref<Collection[]>([]);
@@ -122,6 +123,7 @@ const sectionMeta = computed(() => {
   return { title: "角色", count: shelf.value.length, countLabel: "位角色", placeholder: "搜索角色、创作者或标签" };
 });
 
+const editingID = ref<string | null>(null);
 const selected = computed(() => characters.value.find(character => character.id === selectedID.value) || null);
 const selectedResource = computed(() => resources.value.find(resource => resource.id === selectedResourceID.value) || null);
 
@@ -153,7 +155,10 @@ async function loadLibrary(quiet = false) {
     resources.value = nextResources;
     collections.value = nextCollections;
     if (!["all", "favorites", "recent", "unfiled"].includes(activeCharacterView.value) && !nextCollections.some(collection => collection.id === activeCharacterView.value)) activeCharacterView.value = "all";
-    if (selectedID.value && !selected.value) selectedID.value = null;
+    if (selectedID.value && !selected.value) {
+      selectedID.value = null;
+      editingID.value = null;
+    }
     if (selectedResourceID.value && !selectedResource.value) selectedResourceID.value = null;
   } catch (error) {
     showNotice(`无法读取 Library：${error instanceof Error ? error.message : "未知错误"}`, true, 0);
@@ -282,6 +287,15 @@ function selectSection(section: LibrarySection) {
   toolsOpen.value = false;
   selectedID.value = null;
   selectedResourceID.value = null;
+}
+
+async function showSavedWorldbook(characterID: string, resourceID: string, duplicate: boolean) {
+  await loadLibrary(true);
+  if (selectedID.value === characterID && !editingID.value && resources.value.some(item => item.id === resourceID)) {
+    selectSection("worldbooks");
+    selectedResourceID.value = resourceID;
+  }
+  showNotice(duplicate ? "这份世界书已在库中" : "已另存为独立世界书");
 }
 
 function replaceCharacter(updated: Character) {
@@ -632,11 +646,13 @@ onBeforeUnmount(() => {
   />
 
   <CharacterDetailDialog
+    @book-saved="showSavedWorldbook"
     :matching-ids="filteredCharacters.map(item => item.id)"
     :characters="characters"
     @select="selectedID = $event"
     @changed="loadLibrary(true)"
-    :open="Boolean(selected)"
+    :open="Boolean(selected) && !editingID"
+    @edit="editingID = selectedID"
     :character="selected"
     :collections="collections"
     :deleting="deleting"
@@ -647,6 +663,8 @@ onBeforeUnmount(() => {
     @organize="saveSelectedOrganization"
   />
 
+  <CharacterEditor v-if="selected && editingID === selected.id" :key="editingID" :character="selected"
+    @close="editingID = null" @saved="editingID = null; showNotice('卡片已保存'); loadLibrary(true)" />
   <DropImportOverlay :importing="importing" @import="importDroppedFiles" />
   <LinkImportDialog v-model:open="linkImportOpen" @imported="result => { showNotice(result.duplicate ? `${result.name} 已在 Shelf` : `已收藏 ${result.name}`); void loadLibrary(true); void loadStatus(); }" />
 

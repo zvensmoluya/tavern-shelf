@@ -11,6 +11,7 @@ import (
 
 	"github.com/zvensmoluya/tavern-shelf/internal/card"
 	"github.com/zvensmoluya/tavern-shelf/internal/importer"
+	"github.com/zvensmoluya/tavern-shelf/internal/library"
 )
 
 const MaxUploadSize int64 = card.MaxSourceSize
@@ -20,16 +21,16 @@ var ErrUploadTooLarge = errors.New("uploaded file exceeds the 64 MiB limit")
 // ImportUpload copies an uploaded resource into a private staging directory
 // before importing it. The user's original dragged file is never modified.
 func (a *App) ImportUpload(ctx context.Context, filename string, source io.Reader) (importer.Result, error) {
-	return a.importReader(ctx, filename, source, MaxUploadSize, ErrUploadTooLarge, "upload-", false)
+	return a.importReader(ctx, filename, source, MaxUploadSize, ErrUploadTooLarge, "upload-", false, nil)
 }
 
 // ImportCharacterUpload is the connector-facing variant that rejects standalone
 // JSON resources before they can be committed to the Library.
 func (a *App) ImportCharacterUpload(ctx context.Context, filename string, source io.Reader) (importer.Result, error) {
-	return a.importReader(ctx, filename, source, MaxUploadSize, ErrUploadTooLarge, "connector-", true)
+	return a.importReader(ctx, filename, source, MaxUploadSize, ErrUploadTooLarge, "connector-", true, nil)
 }
 
-func (a *App) importReader(ctx context.Context, filename string, source io.Reader, limit int64, tooLarge error, prefix string, characterOnly bool) (importer.Result, error) {
+func (a *App) importReader(ctx context.Context, filename string, source io.Reader, limit int64, tooLarge error, prefix string, characterOnly bool, origins library.WorldbookOrigins) (importer.Result, error) {
 	filename = strings.TrimSpace(strings.ReplaceAll(filename, "\\", "/"))
 	filename = filepath.Base(filename)
 	if filename == "" || filename == "." || !card.Supported(filename) {
@@ -65,7 +66,12 @@ func (a *App) importReader(ctx context.Context, filename string, source io.Reade
 			return importer.Result{}, fmt.Errorf("connector upload must be a character card: %w", err)
 		}
 	}
-	result, err := a.Importer.ImportFrom(ctx, tempDir, tempSource)
+	var result importer.Result
+	if len(origins) > 0 {
+		result, err = a.Importer.ImportWorldbookFrom(ctx, tempDir, tempSource, origins)
+	} else {
+		result, err = a.Importer.ImportFrom(ctx, tempDir, tempSource)
+	}
 	if err != nil {
 		return importer.Result{}, err
 	}

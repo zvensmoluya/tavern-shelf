@@ -1,4 +1,4 @@
-import type { Character, CharacterOrganization, Collection, ConnectorPairing, ConnectorStatus, ImportResult, RestoreSummary, ShelfResource, ShelfStatus, TransferSession, TransferTarget, TrashItem } from "@/types";
+import type { CardEditor, PersonalEdits, Character, CharacterOrganization, Collection, ConnectorPairing, ConnectorStatus, ImportResult, RestoreSummary, ShelfResource, ShelfStatus, TransferSession, TransferTarget, TrashItem } from "@/types";
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { cache: "no-store", ...init });
@@ -10,6 +10,15 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  copyWorldbook: (id: string, name: string, confirmation = "") => request<
+    { review: { fields: string[]; token: string } } | { id: string; name: string; duplicate: boolean }
+  >(`/api/characters/${encodeURIComponent(id)}/worldbook`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, confirmation }),
+  }),
+  editor: (id: string) => request<CardEditor>(`/api/characters/${encodeURIComponent(id)}/editor`),
+  saveEdits: (id: string, revision: string, edits: PersonalEdits) => request<void>(`/api/characters/${encodeURIComponent(id)}/editor`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision, edits }),
+  }),
   changeAssociation: (id: string, action: string, target = "") => request<void>(`/api/characters/${encodeURIComponent(id)}/association`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, target }),
   }),

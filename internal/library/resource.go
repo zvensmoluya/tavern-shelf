@@ -11,7 +11,14 @@ const (
 	ResourcePreset    = "preset"
 )
 
+type WorldbookOrigin struct {
+	Name     string `json:"name"`
+	Filename string `json:"filename"`
+}
+type WorldbookOrigins map[string]WorldbookOrigin
+
 type Resource struct {
+	Origins        WorldbookOrigins        `json:"origins,omitempty"`
 	ID             string                  `json:"id"`
 	SourceHash     string                  `json:"sourceHash"`
 	Kind           string                  `json:"kind"`

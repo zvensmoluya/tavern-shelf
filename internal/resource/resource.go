@@ -36,23 +36,24 @@ type worldbookEnvelope struct {
 }
 
 type worldInfoEntry struct {
-	UID            int      `json:"uid"`
-	Key            []string `json:"key"`
-	Keys           []string `json:"keys"`
-	KeySecondary   []string `json:"keysecondary"`
-	SecondaryKeys  []string `json:"secondary_keys"`
-	Comment        string   `json:"comment"`
-	Name           string   `json:"name"`
-	Content        string   `json:"content"`
-	Constant       bool     `json:"constant"`
-	Selective      bool     `json:"selective"`
-	UseRegex       bool     `json:"use_regex"`
-	CaseSensitive  bool     `json:"case_sensitive"`
-	Order          int      `json:"order"`
-	InsertionOrder int      `json:"insertion_order"`
-	Disable        bool     `json:"disable"`
-	Enabled        *bool    `json:"enabled"`
-	DisplayIndex   int      `json:"displayIndex"`
+	UID                    int      `json:"uid"`
+	Key                    []string `json:"key"`
+	Keys                   []string `json:"keys"`
+	KeySecondary           []string `json:"keysecondary"`
+	SecondaryKeys          []string `json:"secondary_keys"`
+	Comment                string   `json:"comment"`
+	Name                   string   `json:"name"`
+	Content                string   `json:"content"`
+	Constant               bool     `json:"constant"`
+	Selective              bool     `json:"selective"`
+	UseRegex               bool     `json:"use_regex"`
+	CaseSensitive          bool     `json:"case_sensitive"`
+	WorldInfoCaseSensitive *bool    `json:"caseSensitive"`
+	Order                  int      `json:"order"`
+	InsertionOrder         int      `json:"insertion_order"`
+	Disable                bool     `json:"disable"`
+	Enabled                *bool    `json:"enabled"`
+	DisplayIndex           int      `json:"displayIndex"`
 }
 
 type indexedEntry struct {
@@ -130,11 +131,15 @@ func parseWorldbook(raw []byte, fallbackName string) (Parsed, bool) {
 		if entry.InsertionOrder != 0 {
 			order = entry.InsertionOrder
 		}
+		caseSensitive := entry.CaseSensitive
+		if entry.WorldInfoCaseSensitive != nil {
+			caseSensitive = *entry.WorldInfoCaseSensitive
+		}
 		book.Entries = append(book.Entries, manifest.CharacterBookEntry{
 			Name: strings.TrimSpace(name), Comment: strings.TrimSpace(entry.Comment),
 			Keys: keys, SecondaryKeys: secondary, Content: strings.TrimSpace(entry.Content),
 			Enabled: enabled, Constant: entry.Constant, Selective: entry.Selective,
-			UseRegex: entry.UseRegex, CaseSensitive: entry.CaseSensitive, InsertionOrder: order,
+			UseRegex: entry.UseRegex, CaseSensitive: caseSensitive, InsertionOrder: order,
 		})
 		if enabled {
 			book.EnabledEntryCount++

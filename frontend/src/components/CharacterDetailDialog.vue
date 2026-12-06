@@ -5,6 +5,7 @@ import {
   CalendarClock,
   Check,
   CodeXml,
+  Copy,
   Download,
   FileCode2,
   FileText,
@@ -38,10 +39,11 @@ import ShelfButton from "@/components/ui/ShelfButton.vue";
 import ShelfDisclosure from "@/components/ui/ShelfDisclosure.vue";
 import ShelfIconButton from "@/components/ui/ShelfIconButton.vue";
 import { characterTone, formatCardDate, formatImported, formatSize, manifestOf } from "@/lib/format";
+import { api } from "@/lib/api";
 import type { Character, CharacterOrganization, Collection, RegexScript } from "@/types";
 
 const props = defineProps<{ open: boolean; matchingIds: string[]; characters: Character[]; character: Character | null; collections: Collection[]; deleting: boolean; savingOrganization: boolean }>();
-const emit = defineEmits<{ select: [id: string]; changed: []; "update:open": [open: boolean]; remove: [character: Character]; transfer: [character: Character]; organize: [organization: CharacterOrganization] }>();
+const emit = defineEmits<{ select: [id: string]; changed: []; edit: []; bookSaved: [characterID: string, resourceID: string, duplicate: boolean]; "update:open": [open: boolean]; remove: [character: Character]; transfer: [character: Character]; organize: [organization: CharacterOrganization] }>();
 
 const favorite = ref(false);
 const note = ref("");
@@ -53,7 +55,32 @@ watch(() => props.character?.id, () => {
   collectionIDs.value = [...(props.character?.collectionIds || [])];
 }, { immediate: true });
 
-const manifest = computed(() => props.character ? manifestOf(props.character) : null);
+const manifest = computed(() => props.character ? (props.character.personalManifest || manifestOf(props.character)) : null);
+const namingBook = ref(false);
+const bookTitle = ref("");
+const savingBook = ref(false);
+const bookError = ref("");
+const review = ref<{ fields: string[]; token: string }>();
+watch([() => props.character?.id, () => props.open], () => { namingBook.value = false; review.value = undefined; bookError.value = ""; });
+function startBookCopy() {
+  bookTitle.value = manifest.value?.characterBook?.name || `${props.character?.name}的世界书`;
+  review.value = undefined; bookError.value = ""; namingBook.value = true;
+}
+async function copyBook() {
+  const id = props.character?.id;
+  if (!id || savingBook.value || !bookTitle.value.trim()) return;
+  savingBook.value = true; bookError.value = "";
+  try {
+    const result = await api.copyWorldbook(id, bookTitle.value.trim(), review.value?.token);
+    if ("review" in result) {
+      if (props.character?.id === id && props.open) review.value = result.review;
+    } else {
+      emit("bookSaved", id, result.id, result.duplicate);
+    }
+  } catch (cause) {
+    if (props.character?.id === id) bookError.value = cause instanceof Error ? cause.message : "另存失败";
+  } finally { savingBook.value = false; }
+}
 const profile = computed(() => manifest.value?.character);
 const greetings = computed(() => manifest.value?.greetings);
 const overview = computed(() => {
@@ -129,7 +156,7 @@ function saveOrganization() {
               <span v-if="profile.characterVersion" class="before:mr-2 before:text-shelf-quiet before:content-['·']">版本 {{ profile.characterVersion }}</span>
             </div>
 
-            <RelatedCharacters :character="character" :characters="characters" :matching-ids="matchingIds" @select="emit('select', $event)" @changed="emit('changed')" />
+            <RelatedCharacters :character="character" :characters="characters" :matching-ids="matchingIds" @edit="emit('edit')" @select="emit('select', $event)" @changed="emit('changed')" />
             <div v-if="profile.tags?.length" class="mb-6 flex flex-wrap gap-1.5">
               <span v-for="tag in profile.tags" :key="tag" class="rounded-full border border-shelf-line px-2.5 py-1 text-[10px] text-shelf-muted">{{ tag }}</span>
             </div>
@@ -195,7 +222,23 @@ function saveOrganization() {
               </div>
             </ContentSection>
 
-            <ContentSection v-if="manifest.characterBook" :title="manifest.characterBook.name || 'Character Book'" :meta="`${manifest.characterBook.entryCount} 条世界书`">
+            <ContentSection v-if="manifest.characterBook" :title="manifest.characterBook.name || '内嵌世界书'" :meta="`${manifest.characterBook.entryCount} 条世界书`">
+              <template #action><ShelfButton v-if="!namingBook" :icon="Copy" @click="startBookCopy">另存为独立世界书</ShelfButton></template>
+              <form v-if="namingBook" class="mb-4 space-y-3 rounded-lg border border-shelf-line bg-shelf-raised p-4" @submit.prevent="copyBook">
+                <label class="block text-xs text-shelf-muted">独立世界书名称
+                  <input v-model="bookTitle" maxlength="120" required :disabled="savingBook" class="mt-2 block w-full rounded-md border border-shelf-line bg-shelf-surface p-2 text-shelf-text" @input="review = undefined; bookError = ''">
+                </label>
+                <p class="text-xs leading-5 text-shelf-muted">复制当前已保存的整本世界书。副本与角色卡分别保存。</p>
+                <div v-if="review" role="status" class="text-xs leading-5 text-amber-200">
+                  <p>以下设置会保留在原始数据中，播放器能否使用取决于其格式支持。</p>
+                  <ul class="shelf-scrollbar mt-1 max-h-32 overflow-auto"><li v-for="key in review.fields" :key="key" class="break-all">{{ key }}</li></ul>
+                </div>
+                <p v-if="bookError" role="alert" class="text-xs text-shelf-danger">{{ bookError }}</p>
+                <div class="flex flex-wrap gap-2">
+                  <ShelfButton :icon="Save" :disabled="savingBook || !bookTitle.trim()" @click="copyBook">{{ savingBook ? "正在另存…" : review ? "保留这些设置并另存" : "保存到世界书" }}</ShelfButton>
+                  <ShelfButton variant="quiet" :disabled="savingBook" @click="namingBook = false">取消</ShelfButton>
+                </div>
+              </form>
               <CharacterBookPanel :key="character.id" :book="manifest.characterBook" :character-name="character.name" />
             </ContentSection>
 

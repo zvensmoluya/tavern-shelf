@@ -21,7 +21,7 @@
 
 Tavern Shelf 是本地优先的角色卡资源库。把 PNG / JSON 角色卡、世界书或预设放进 Inbox，Shelf 会等待写入稳定、解析内容、按 SHA-256 去重，并把原始 Source 安全收录到 Managed Library。你也可以监视外部目录、只扫描一次，或直接拖入窗口；复制来源不会被 Shelf 修改。
 
-它像私人唱片库，而不是角色卡编辑器或公共社区：封面浏览、收藏夹、私人备注、组合筛选、完整备份与 Trash 恢复都围绕自己的内容展开。SillyTavern 可以通过独立的 [Tavern Shelf Connector 扩展](https://github.com/zvensmoluya/tavern-shelf-st-connector) 在本机双向传输单张角色卡。
+它像私人唱片库，封面浏览、收藏夹、私人备注、组合筛选、完整备份与 Trash 恢复都围绕自己的内容展开。SillyTavern 可以通过独立的 [Tavern Shelf Connector 扩展](https://github.com/zvensmoluya/tavern-shelf-st-connector) 在本机双向传输单张角色卡。
 
 当前仓库已经包含本地资源收录的完整纵向路径：
 
@@ -33,6 +33,8 @@ Inbox -> stable-file scanner -> PNG / JSON parser -> Managed Library
 Windows 桌面入口额外提供系统托盘、关闭窗口后后台运行、单实例、静默启动参数、登录后自动启动开关和正常退出。相同的 Core 也通过独立的 headless 入口运行，方便未来部署到 Linux、NAS 或容器。
 
 角色卡、独立世界书和预设都可以通过详情页的二维码，在同一局域网内创建一个十分钟有效的单资源传输会话。扫码端对接说明见 [Transfer Protocol v1](docs/transfer-protocol-v1.md)。
+
+在角色详情的「更多操作 → 编辑卡片」中，可以查找并修改开场、角色设定和内嵌世界书正文，也可以追加备用开场。正文按实际换行显示行号。打开「对照原文」可以边改边看删去的原文和新写的文字，也可以跳到下一处改动。每张收藏卡单独保存一份个人修订。详情、二维码和 Connector 使用当前修订，「下载原件」始终提供收录时的文件。编辑页支持恢复作者原版。
 
 ## 安装 Windows 版
 
@@ -143,18 +145,18 @@ Discord 链接必须保留 `ex`、`is`、`hm` 等签名参数；媒体预览附�
 - SillyTavern 预设 JSON，识别 Chat Completion、Kobold、NovelAI、Text Generation、Context、Instruct、System Prompt 和 Reasoning 子类型；
 - 预设详情可按编排阅读和搜索提示词，查看启停状态、内置占位项和备用条目，也可阅读模板原文、采样器顺序、模型设置与扩展字段。空字符串和纯空白分隔符有可见标记。书架只加载预设摘要，旧收藏在首次打开详情时从校验过的托管原件重建；
 - 角色卡、世界书和预设 JSON 均支持 UTF-8 BOM；收录时保留原始文件字节；
-- 角色、世界书和预设使用各自独立的 Library 分类；角色卡内嵌世界书只保留在角色详情中，不会重复创建独立世界书；
+- 角色、世界书和预设使用各自独立的 Library 分类；可从角色详情的「另存为独立世界书」复制当前已保存的整本世界书。副本保留来源记录、完整内嵌数据及可转换的触发和插入规则，遇到仅能保留原始数据的设置时会先列出供确认。以后修改或移除角色卡，副本仍可独立下载和传输；
 - 二维码传输只公布 RFC1918 私有 IPv4，优先物理局域网接口并降低 VPN、Hyper-V、WSL、Docker 等虚拟网卡优先级；
 - 媒体库卡片浏览、搜索、详情、原始卡导出和移入 Shelf Trash；支持收藏、私人备注，以及一个角色加入多个自定义收藏夹；
 - 角色可按收藏夹、最近加入、未分类、格式、标签和内容特性组合筛选，并按时间、名称、创作者或收藏状态排序；
-- 完整 Library ZIP 备份与合并恢复；备份包含受管原始资源和可移植整理元数据，恢复时重新解析并校验 SHA-256；
+- 完整 Library ZIP 备份与合并恢复；备份包含受管原始资源、个人修订和可移植整理元数据，恢复时重新解析并校验 SHA-256；
 - Shelf Trash 列表与一键恢复，恢复成功前不会清理 Trash 原文件；
 - 工具面板显示当前无法收录的文件、解析错误、重试时间和一次性扫描问题；
 - 轮询式稳定文件检测，坏文件使用冷却时间，避免高频错误循环。
 
 Content Manifest 只对确定性字段做结构化投影，不执行卡片中的 HTML/JavaScript，也不尝试解释任意脚本语义。原始角色卡始终是 source of truth；旧 Library 会在升级后从 Managed Source 自动补建 Manifest。
 
-Player 的原生适配实验由 Tavern Player 自身负责，相关架构研究已暂停。Shelf 不再包含适配编译器或适配附件传输；二维码会话只提供原始资源。已有实验数据不会在启动时被自动删除，也不再被读取或发送。
+Player 的原生适配实验由 Tavern Player 自身负责，相关架构研究已暂停。Shelf 不再包含适配编译器或适配附件传输。二维码会话提供所选资源，有个人修订的角色卡发送修订后的文件。已有实验数据不会在启动时被自动删除，也不再被读取或发送。
 
 V0 的边界和非目标见 [tavern-shelf-seed.md](tavern-shelf-seed.md)。
 

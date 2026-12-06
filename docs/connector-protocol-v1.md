@@ -19,7 +19,7 @@ The response contains a random Bearer token. Only its SHA-256 hash is stored by 
 
 - `GET /connector/v1/status` is unauthenticated and returns `protocol`, `version`, and `paired`.
 - `GET /connector/v1/characters` returns Shelf character metadata.
-- `GET /connector/v1/characters/{id}/source` streams the managed original source.
+- `GET /connector/v1/characters/{id}/source` streams the saved personal revision when present, otherwise the managed original. The list reports the size of the file served.
 - `POST /connector/v1/imports` accepts a `multipart/form-data` field named `file`; only PNG and JSON character cards are accepted, up to 64 MiB.
 
 All routes except status and pairing require `Authorization: Bearer <token>`.

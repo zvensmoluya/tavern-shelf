@@ -15,12 +15,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zvensmoluya/tavern-shelf/internal/card"
 	"github.com/zvensmoluya/tavern-shelf/internal/library"
 )
 
 const (
 	backupFormat                = "tavern-shelf-backup"
-	backupVersion               = 3
+	backupVersion               = 5
 	MaxBackupSize         int64 = 64 << 30
 	maxBackupItemSize           = 4 << 30
 	maxBackupItems              = 100_000
@@ -31,17 +32,19 @@ const (
 var errBackupItemTooLarge = errors.New("backup item exceeds the 4 GiB limit")
 
 type BackupItem struct {
-	GroupID        string    `json:"groupId,omitempty"`
-	GroupReason    string    `json:"groupReason,omitempty"`
-	Kind           string    `json:"kind"`
-	Name           string    `json:"name"`
-	SourceFilename string    `json:"sourceFilename"`
-	SourceHash     string    `json:"sourceHash"`
-	ImportedAt     time.Time `json:"importedAt"`
-	ArchivePath    string    `json:"archivePath"`
-	Favorite       bool      `json:"favorite,omitempty"`
-	Note           string    `json:"note,omitempty"`
-	CollectionIDs  []string  `json:"collectionIds,omitempty"`
+	Origins        library.WorldbookOrigins `json:"origins,omitempty"`
+	Edits          *card.Edits              `json:"personalEdits,omitempty"`
+	GroupID        string                   `json:"groupId,omitempty"`
+	GroupReason    string                   `json:"groupReason,omitempty"`
+	Kind           string                   `json:"kind"`
+	Name           string                   `json:"name"`
+	SourceFilename string                   `json:"sourceFilename"`
+	SourceHash     string                   `json:"sourceHash"`
+	ImportedAt     time.Time                `json:"importedAt"`
+	ArchivePath    string                   `json:"archivePath"`
+	Favorite       bool                     `json:"favorite,omitempty"`
+	Note           string                   `json:"note,omitempty"`
+	CollectionIDs  []string                 `json:"collectionIds,omitempty"`
 }
 
 type BackupCollection struct {
@@ -106,6 +109,9 @@ func (a *App) WriteBackup(ctx context.Context, destination io.Writer) (BackupSum
 			ArchivePath: backupSourcePath("character", character.SourceHash, path),
 			Favorite:    character.Favorite, Note: character.Note, CollectionIDs: character.CollectionIDs,
 		}
+		if character.Personal != nil {
+			item.Edits = &character.Personal.Edits
+		}
 		if err := addBackupSource(archive, item.ArchivePath, path, item.SourceHash); err != nil {
 			_ = archive.Close()
 			return BackupSummary{}, err
@@ -119,7 +125,7 @@ func (a *App) WriteBackup(ctx context.Context, destination io.Writer) (BackupSum
 			return BackupSummary{}, errors.New("refusing to back up an unexpected resource source path")
 		}
 		item := BackupItem{
-			Kind: resource.Kind, Name: resource.Name, SourceFilename: resource.SourceFilename,
+			Origins: resource.Origins, Kind: resource.Kind, Name: resource.Name, SourceFilename: resource.SourceFilename,
 			SourceHash: resource.SourceHash, ImportedAt: resource.ImportedAt,
 			ArchivePath: backupSourcePath(resource.Kind, resource.SourceHash, path),
 		}
@@ -229,7 +235,7 @@ func (a *App) RestoreBackup(ctx context.Context, source io.Reader) (RestoreSumma
 			summary.addIssue(item.SourceFilename, err)
 			continue
 		}
-		result, importErr := a.importReader(ctx, item.SourceFilename, stream, maxBackupItemSize, errBackupItemTooLarge, "restore-item-", false)
+		result, importErr := a.importReader(ctx, item.SourceFilename, stream, maxBackupItemSize, errBackupItemTooLarge, "restore-item-", false, item.Origins)
 		closeErr := stream.Close()
 		if importErr == nil && closeErr != nil {
 			importErr = closeErr
@@ -252,6 +258,11 @@ func (a *App) RestoreBackup(ctx context.Context, source io.Reader) (RestoreSumma
 			summary.Imported++
 			if !item.ImportedAt.IsZero() {
 				_ = a.Store.SetImportedAt(ctx, result.Kind, id, item.ImportedAt)
+			}
+		}
+		if item.Kind == "character" && item.Edits != nil {
+			if err := a.restorePersonal(ctx, id, *item.Edits); err != nil {
+				summary.addIssue(item.SourceFilename, err)
 			}
 		}
 		if item.Kind == "character" && !result.Duplicate && item.GroupID != "" {

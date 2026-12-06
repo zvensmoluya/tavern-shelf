@@ -81,7 +81,20 @@ export interface Manifest {
   modifiedDate?: number;
 }
 
+export interface PersonalEdits {
+  text?: Record<string, string>;
+  added?: string[];
+}
+
+export interface CardEditor {
+  fields: { key: string; label: string; original: string }[];
+  canAdd: boolean;
+  revision: string;
+  edits: PersonalEdits;
+}
+
 export interface Character {
+  personalManifest?: Manifest;
   groupId?: string;
   contentHash?: string;
   coverHash?: string;
@@ -152,6 +165,7 @@ export interface PresetManifest {
 }
 
 export interface ShelfResource {
+  origins?: Record<string, { name: string; filename: string }>;
   id: string;
   sourceHash: string;
   kind: "worldbook" | "preset";

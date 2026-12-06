@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/zvensmoluya/tavern-shelf/internal/app"
+	"github.com/zvensmoluya/tavern-shelf/internal/card"
 	"github.com/zvensmoluya/tavern-shelf/internal/importer"
 	"github.com/zvensmoluya/tavern-shelf/internal/library"
 )
@@ -397,6 +398,18 @@ func TestConnectorPairAuthorizeCORSAndImport(t *testing.T) {
 	if err != nil || len(characters) != 1 {
 		t.Fatalf("list connector import: %#v, %v", characters, err)
 	}
+	id := characters[0].ID
+	if err := shelf.SavePersonal(context.Background(), id, characters[0].SourceHash, card.Edits{Added: []string{"Meet {{User}}."}}); err != nil {
+		t.Fatal(err)
+	}
+	request = httptest.NewRequest(http.MethodGet, "/connector/v1/characters/"+id+"/source", nil)
+	request.Header.Set("Authorization", "Bearer "+paired.Token)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte("Meet {{User}}.")) {
+		t.Fatalf("connector did not send personal revision: %s", response.Body)
+	}
+	playableSize := response.Body.Len()
 	if err := shelf.OrganizeCharacter(context.Background(), characters[0].ID, library.CharacterOrganization{Favorite: true, Note: "connector-private-note"}); err != nil {
 		t.Fatal(err)
 	}
@@ -406,6 +419,12 @@ func TestConnectorPairAuthorizeCORSAndImport(t *testing.T) {
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || bytes.Contains(response.Body.Bytes(), []byte("connector-private-note")) || bytes.Contains(response.Body.Bytes(), []byte("favorite")) {
 		t.Fatalf("connector exposed Shelf-only organization metadata: code=%d body=%s", response.Code, response.Body.String())
+	}
+	var listed []struct {
+		Size int `json:"sourceSize"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &listed); err != nil || len(listed) != 1 || listed[0].Size != playableSize {
+		t.Fatal("connector list size disagrees with transfer", err)
 	}
 
 	request = httptest.NewRequest(http.MethodOptions, "/connector/v1/characters", nil)

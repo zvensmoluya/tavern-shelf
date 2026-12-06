@@ -127,7 +127,7 @@ onBeforeUnmount(() => {
       <DialogOverlay class="fixed inset-0 z-[90] bg-black/85 backdrop-blur-[6px]" />
       <DialogContent class="fixed left-1/2 top-1/2 z-[100] w-[min(780px,calc(100vw-24px))] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl border border-shelf-line-strong bg-shelf-surface shadow-shelf-dialog max-[680px]:max-h-[calc(100vh-24px)] max-[680px]:overflow-y-auto">
         <DialogTitle class="sr-only">二维码传输 {{ target?.name }}</DialogTitle>
-        <DialogDescription class="sr-only">通过局域网将 Shelf 原始资源传输到扫码设备</DialogDescription>
+        <DialogDescription class="sr-only">通过局域网将 Shelf 资源传输到扫码设备</DialogDescription>
         <ShelfIconButton :icon="X" label="停止并关闭" :size="17" class="absolute right-4 top-4 z-10 border-white/15 bg-black/25" @click="stop" />
 
         <header class="border-b border-shelf-line bg-shelf-raised px-7 py-6 pr-16">
@@ -160,7 +160,7 @@ onBeforeUnmount(() => {
               <ol class="mt-3 space-y-2 text-[10px] leading-5 text-shelf-muted">
                 <li>1. 两台设备连接同一个局域网</li>
                 <li>2. 扫描二维码并读取资源描述</li>
-                <li>3. 校验 SHA-256 后导入原始文件</li>
+                <li>3. 校验 SHA-256 后导入卡片或资源</li>
               </ol>
             </div>
 

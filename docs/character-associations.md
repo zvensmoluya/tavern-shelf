@@ -21,7 +21,7 @@
 
 `characters.id` / `sourceHash` 继续对应原件。`contentHash` 是可重建的数据指纹，`groupId` 是持久化的展示关联，`groupReason` 记录依据。旧库从 Managed Source 安全重建；原件、收藏信息与时间不变。备份及回收站保存关联关系，重复备份恢复不会覆盖现有卡的手动关联。
 
-`PUT /api/characters/{id}/association` 接受 `action: "join"` 或 `"split"`。`join` 的 `target` 是另一张现存卡的 ID，只将当前卡加入目标的展示关联；不会移动其他关联卡。下载和传输始终使用各自的原件 ID。
+`PUT /api/characters/{id}/association` 接受 `action: "join"` 或 `"split"`。`join` 的 `target` 是另一张现存卡的 ID，只将当前卡加入目标的展示关联；不会移动其他关联卡。原件下载、个人修订和传输按各自的收藏 ID 寻址。个人修改不参与关联匹配，传输优先使用该卡保存的修订。
 
 ## 验证范围
 

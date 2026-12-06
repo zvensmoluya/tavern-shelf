@@ -38,17 +38,21 @@ func New(p paths.Paths, s *store.Store) *Importer {
 }
 
 func (i *Importer) Import(ctx context.Context, source string) (Result, error) {
-	return i.importFrom(ctx, i.paths.Inbox, source, true)
+	return i.importFrom(ctx, i.paths.Inbox, source, true, nil)
 }
 
 // ImportFrom imports from an external watched directory without changing the
 // source file. Only Import, which is restricted to Shelf's owned Inbox, moves
 // successfully handled sources into managed storage.
 func (i *Importer) ImportFrom(ctx context.Context, inbox, source string) (Result, error) {
-	return i.importFrom(ctx, inbox, source, false)
+	return i.importFrom(ctx, inbox, source, false, nil)
 }
 
-func (i *Importer) importFrom(ctx context.Context, inbox, source string, removeSource bool) (Result, error) {
+func (i *Importer) ImportWorldbookFrom(ctx context.Context, dir, path string, origins library.WorldbookOrigins) (Result, error) {
+	return i.importFrom(ctx, dir, path, false, origins)
+}
+
+func (i *Importer) importFrom(ctx context.Context, inbox, source string, removeSource bool, origins library.WorldbookOrigins) (Result, error) {
 	if err := ensureDirectChild(inbox, source); err != nil {
 		return Result{}, err
 	}
@@ -97,7 +101,13 @@ func (i *Importer) importFrom(ctx context.Context, inbox, source string, removeS
 			return Result{}, err
 		}
 	}
+	if len(origins) > 0 && resourceMetadata.Kind != library.ResourceWorldbook {
+		return Result{}, errors.New("无法识别独立世界书")
+	}
 	if existing, err := i.store.GetByHash(ctx, hash); err == nil {
+		if len(origins) > 0 {
+			return Result{}, errors.New("相同内容已作为角色卡收录，无法另存为世界书")
+		}
 		if removeSource {
 			if err := i.archiveDuplicate(source, hash); err != nil {
 				return Result{}, err
@@ -108,6 +118,12 @@ func (i *Importer) importFrom(ctx context.Context, inbox, source string, removeS
 		return Result{}, err
 	}
 	if existing, err := i.store.GetResourceByHash(ctx, hash); err == nil {
+		if len(origins) > 0 {
+			if err := i.store.MergeWorldbookOrigins(ctx, hash, origins); err != nil {
+				return Result{}, err
+			}
+		}
+
 		if removeSource {
 			if err := i.archiveDuplicate(source, hash); err != nil {
 				return Result{}, err
@@ -177,7 +193,7 @@ func (i *Importer) importFrom(ctx context.Context, inbox, source string, removeS
 		}
 		result = Result{Character: character, Kind: "character", Name: character.Name}
 	} else {
-		resource := library.Resource{
+		resource := library.Resource{Origins: origins,
 			ID: hash, SourceHash: hash, Kind: resourceMetadata.Kind, Subtype: resourceMetadata.Subtype,
 			Name: resourceMetadata.Name, Description: resourceMetadata.Description,
 			SourceFilename: filepath.Base(source), SourceRelPath: relSource,
