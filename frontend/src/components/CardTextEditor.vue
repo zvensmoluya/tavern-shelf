@@ -4,17 +4,39 @@ import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, highlightActiveLineGutter, keymap, lineNumbers, placeholder, type ViewUpdate } from "@codemirror/view";
 import { history, historyKeymap, standardKeymap } from "@codemirror/commands";
 import { getChunks, unifiedMergeView } from "@codemirror/merge";
-import { ArrowDown } from "@lucide/vue";
+import { ArrowDown, ListOrdered } from "@lucide/vue";
 import ShelfButton from "@/components/ui/ShelfButton.vue";
+import { cardPlaceholders, insertPlaceholder, placeholderExtensions } from "@/lib/cardPlaceholders";
 
-const props = defineProps<{ modelValue: string; original: string; compare: boolean; disabled: boolean; hint?: string }>();
+const props = defineProps<{ modelValue: string; original: string; compare: boolean; disabled: boolean; writing?: boolean; hint?: string }>();
 const emit = defineEmits<{ "update:modelValue": [text: string] }>();
 const host = ref<HTMLElement>();
 const changeCount = ref(0);
 const comparison = new Compartment();
 const editing = new Compartment();
+const gutter = new Compartment();
+const lineNumberKey = "studio.showLineNumbers";
+const showLineNumbers = ref(true);
 let view: EditorView | undefined;
 let raw = props.modelValue;
+
+if (props.writing) {
+  try {
+    showLineNumbers.value = localStorage.getItem(lineNumberKey) !== "false";
+  } catch { /* Storage can be disabled in a private browser. */ }
+}
+
+function gutterExtension() {
+  return showLineNumbers.value ? [lineNumbers(), highlightActiveLineGutter()] : [];
+}
+
+function toggleLineNumbers() {
+  showLineNumbers.value = !showLineNumbers.value;
+  view?.dispatch({ effects: gutter.reconfigure(gutterExtension()) });
+  try {
+    localStorage.setItem(lineNumberKey, String(showLineNumbers.value));
+  } catch { /* Keep the current editor usable without storage. */ }
+}
 
 function compareExtension() {
   return props.compare ? unifiedMergeView({
@@ -56,7 +78,9 @@ function updatedText(update: ViewUpdate): string {
 function createState() {
   return EditorState.create({ doc: raw, extensions: [
     EditorView.cspNonce.of(document.querySelector<HTMLMetaElement>('meta[name="shelf-editor-style"]')?.nonce || ""),
-    ...(props.hint ? [placeholder(props.hint)] : [lineNumbers(), highlightActiveLineGutter()]), EditorView.lineWrapping, history(),
+    gutter.of(gutterExtension()), EditorView.lineWrapping, history(),
+    props.hint ? placeholder(props.hint) : [],
+    props.writing ? placeholderExtensions : [],
     keymap.of([...historyKeymap, ...standardKeymap]),
     EditorView.contentAttributes.of({ id: "edit-body", "aria-labelledby": "edit-field-label", "aria-multiline": "true", spellcheck: "false" }),
     EditorView.theme({}, { dark: true }),
@@ -128,7 +152,19 @@ defineExpose({ focusRange, splitAtCursor });
         <ShelfButton class="ml-auto" variant="quiet" :icon="ArrowDown" @click="nextChange">下一处改动</ShelfButton>
       </template>
     </div>
-    <div ref="host" class="card-editor-text min-h-0 flex-1" :class="{ writing: hint }" />
+    <div v-if="writing" role="group" aria-label="正文工具" class="flex shrink-0 items-center gap-1.5 border-b border-shelf-line pb-2">
+      <ShelfButton v-for="item in cardPlaceholders" :key="item.text" :disabled="disabled"
+        class="!h-8 !gap-2 !rounded-md !px-2" :title="'插入' + item.label + '占位符 (Alt+' + item.key + ')'"
+        :aria-keyshortcuts="'Alt+' + item.key" @mousedown.prevent @click="insertPlaceholder(view, item.text)">
+        <span class="font-mono text-xs">{{ item.text }}</span>
+        <kbd aria-hidden="true" class="hidden font-sans text-[10px] text-shelf-muted sm:inline">Alt+{{ item.key }}</kbd>
+      </ShelfButton>
+      <ShelfButton variant="quiet" :icon="ListOrdered" class="ml-auto !h-8 !gap-1.5 !px-2"
+        :class="showLineNumbers && '!bg-shelf-soft !text-shelf-text-soft'"
+        :aria-pressed="showLineNumbers" :title="showLineNumbers ? '隐藏行号' : '显示行号'"
+        @mousedown.prevent @click="toggleLineNumbers">行号</ShelfButton>
+    </div>
+    <div ref="host" class="card-editor-text min-h-0 flex-1" :class="{ writing }" />
   </div>
 </template>
 
@@ -144,6 +180,10 @@ defineExpose({ focusRange, splitAtCursor });
 .writing :deep(.cm-content) { padding-bottom: 20vh; }
 .card-editor-text :deep(.cm-gutters) { background: var(--color-shelf-surface); color: var(--color-shelf-quiet); border-color: var(--color-shelf-line); font-family: var(--font-mono); }
 .card-editor-text :deep(.cm-activeLineGutter) { color: var(--color-shelf-text); background: var(--color-shelf-soft); }
+.writing :deep(.cm-gutters) { background: var(--color-shelf-canvas); border: none; }
+.writing :deep(.cm-lineNumbers .cm-gutterElement) { padding: 0 14px 0 2px; font-size: 12px; line-height: 32px; }
+.writing :deep(.cm-activeLineGutter) { background: transparent; color: var(--color-shelf-text-soft); }
+.writing :deep(.cm-card-placeholder) { color: #e6c58b; }
 .card-editor-text :deep(.cm-deletedChunk) { background-color: #40272b; }
 .card-editor-text :deep(.cm-deletedText) { text-decoration: line-through; }
 .card-editor-text :deep(.cm-merge-b .cm-changedLine) { background-color: #21362c; }

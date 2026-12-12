@@ -285,8 +285,8 @@ function openPage(page: "read" | "details") {
               <p v-if="entry.origin" class="text-xs leading-5 text-shelf-muted sm:col-span-2">副本保留原卡的高级触发条件和插入优先级。改名可能影响脚本引用。</p>
             </div>
             <input id="edit-field-label" ref="title" v-model="active.title" :aria-label="tabLabel + '标题'" :readonly="fixed" :placeholder="'未命名' + tabLabel" class="mb-3 w-full shrink-0 border-0 bg-transparent text-2xl font-semibold leading-relaxed tracking-tight outline-none placeholder:text-shelf-quiet">
-            <CardTextEditor v-if="'text' in active" :key="tab + index" ref="editor" v-model="active.text" :original="''" :compare="false" :disabled="false"
-              :hint="entry ? '写下人物、关系或故事的规则…' : '写下相遇的第一幕。可用 {{char}} 和 {{user}} 代入名字。'"
+            <CardTextEditor v-if="'text' in active" :key="tab + index" ref="editor" v-model="active.text" original="" :compare="false" :disabled="false" writing
+              :hint="entry ? '写下人物、关系或故事的规则…' : '写下相遇的第一幕…'"
               class="!rounded-none !border-0 !bg-transparent" />
             <StyleForm v-else class="pb-10" :rule="active" @add-format="insertFormat" />
           </template>
