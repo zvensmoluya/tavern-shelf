@@ -56,7 +56,7 @@ func readEditSource(c library.Character, path string) ([]byte, error) {
 	return raw, nil
 }
 
-func (a *App) currentDocument(ctx context.Context, id string) (library.Character, *card.EditDocument, []byte, error) {
+func (a *App) cardDocument(ctx context.Context, id string, original bool) (library.Character, *card.EditDocument, []byte, error) {
 	a.editMu.Lock()
 	defer a.editMu.Unlock()
 	c, path, err := a.SourcePath(ctx, id)
@@ -68,7 +68,7 @@ func (a *App) currentDocument(ctx context.Context, id string) (library.Character
 		return c, nil, nil, err
 	}
 	doc, err := card.OpenEditor(raw)
-	if err == nil && c.Personal != nil {
+	if err == nil && !original && c.Personal != nil {
 		raw, err = doc.Render(c.Personal.Edits)
 		if err != nil {
 			return c, nil, nil, err

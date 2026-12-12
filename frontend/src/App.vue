@@ -21,7 +21,9 @@ import type { Character, CharacterOrganization, Collection, ConnectorPairing, Co
 const CharacterEditor = defineAsyncComponent(() => import("@/components/CharacterEditor.vue"));
 const Studio = defineAsyncComponent(() => import("@/components/studio/Studio.vue"));
 const studio = ref<{ leave: () => Promise<boolean> }>();
-const copyFrom = ref("");
+const RemixDialog = defineAsyncComponent(() => import("@/components/studio/RemixDialog.vue"));
+const initialDraft = ref("");
+const remixing = ref(false);
 const characters = ref<Character[]>([]);
 const resources = ref<ShelfResource[]>([]);
 const collections = ref<Collection[]>([]);
@@ -284,9 +286,10 @@ async function openInbox(path?: string) {
   }
 }
 
-async function selectSection(section: LibrarySection, source = "") {
+async function selectSection(section: LibrarySection, draftID = "") {
   if (studio.value && !(await studio.value.leave())) return;
-  copyFrom.value = source;
+  initialDraft.value = draftID;
+  remixing.value = false;
   activeSection.value = section;
   query.value = "";
   toolsOpen.value = false;
@@ -551,7 +554,7 @@ onBeforeUnmount(() => {
   <div class="grid min-h-screen grid-cols-[76px_minmax(0,1fr)] bg-shelf-canvas max-[610px]:block">
     <ShelfRail :tools-open="toolsOpen" :active-section="activeSection" @select-section="selectSection" @toggle-tools="toggleTools" />
 
-    <Studio v-if="activeSection === 'studio'" ref="studio" :copy-from="copyFrom"
+    <Studio v-if="activeSection === 'studio'" ref="studio" :initial-draft="initialDraft" :characters="characters" :resources="resources"
       @notify="showNotice" @collected="loadLibrary(true)" @preview="transferTarget = $event" />
     <main v-else class="min-w-0 max-[610px]:pb-16">
       <LibraryHeader
@@ -652,15 +655,16 @@ onBeforeUnmount(() => {
     @revoke-connector-pairing="revokeConnectorPairing"
   />
 
+  <RemixDialog v-if="remixing && selected" :character="selected" @close="remixing = false" @created="selectSection('studio', $event)" />
   <CharacterDetailDialog
     @book-saved="showSavedWorldbook"
     :matching-ids="filteredCharacters.map(item => item.id)"
     :characters="characters"
     @select="selectedID = $event"
     @changed="loadLibrary(true)"
-    :open="Boolean(selected) && !editingID"
+    :open="Boolean(selected) && !editingID && !remixing"
     @edit="editingID = selectedID"
-    @copy-draft="selectSection('studio', selectedID || '')"
+    @copy-draft="remixing = true"
     :character="selected"
     :collections="collections"
     :deleting="deleting"

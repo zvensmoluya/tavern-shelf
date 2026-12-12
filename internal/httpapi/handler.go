@@ -58,24 +58,7 @@ func HandlerWithConnectorOrigins(application *app.App, connectorOrigins []string
 			return
 		}
 		result, err := application.CopyWorldbook(r.Context(), r.PathValue("id"), req.Name, req.Confirmation)
-		var review *app.WorldbookReview
-		if errors.As(err, &review) {
-			writeJSON(w, http.StatusOK, map[string]any{"review": review})
-			return
-		}
-		if errors.Is(err, store.ErrNotFound) {
-			writeStoreError(w, err)
-			return
-		}
-		if err != nil {
-			writeError(w, http.StatusUnprocessableEntity, err)
-			return
-		}
-		status := http.StatusCreated
-		if result.Duplicate {
-			status = http.StatusOK
-		}
-		writeJSON(w, status, map[string]any{"id": result.Resource.ID, "name": result.Name, "duplicate": result.Duplicate})
+		writeWorldbookResult(w, result, err)
 	})
 	mux.HandleFunc("GET /api/characters/{id}/editor", func(w http.ResponseWriter, r *http.Request) {
 		editor, err := application.Editor(r.Context(), r.PathValue("id"))

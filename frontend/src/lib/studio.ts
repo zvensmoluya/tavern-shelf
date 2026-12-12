@@ -12,6 +12,7 @@ export interface DraftInfo {
 export interface Opening { title: string; text: string }
 export interface Entry extends Opening {
   origin: string;
+  rules?: string;
   enabled: boolean;
   constant: boolean;
   keys: string[];
@@ -26,7 +27,26 @@ export interface Decoration {
   pattern: string;
   replacement: string;
 }
+export interface Parts {
+  profile: boolean;
+  cover: boolean;
+  fields: boolean;
+  book: boolean;
+  openings: boolean;
+  regex: boolean;
+  extensions: boolean;
+}
+export type MaterialKind = "character" | "worldbook" | "draft";
+export interface Material {
+  name: string;
+  creator: string;
+  personal: boolean;
+  entries: Entry[];
+  openings: Opening[];
+  warnings: string[];
+}
 export interface Manuscript {
+  remix?: { id: string; name: string; creator: string; personal: boolean; parts: Parts };
   name: string;
   creator: string;
   notes: string;
@@ -43,7 +63,12 @@ const url = (d: DraftInfo, action = "") => `/api/drafts/${encodeURIComponent(d.i
 
 export const drafts = {
   list: () => request<DraftInfo[]>("/api/drafts"),
-  create: (characterId = "") => request<Draft>("/api/drafts", { method: "POST", headers, body: JSON.stringify({ characterId }) }),
+  create: (characterId = "", original = false, parts?: Parts) => request<Draft>("/api/drafts", { method: "POST", headers, body: JSON.stringify({ characterId, original, parts }) }),
+  material: (kind: MaterialKind, id: string, original: boolean, signal: AbortSignal) =>
+    request<Material>(`/api/studio/materials/${kind}/${encodeURIComponent(id)}?original=${original}`, { signal }),
+  saveBook: (d: DraftInfo, name: string, indexes: number[], confirmation = "") =>
+    request<{ review: { fields: string[]; token: string } } | { id: string; name: string; duplicate: boolean }>(
+      url(d, "/worldbook"), { method: "POST", headers, body: JSON.stringify({ name, indexes, confirmation }) }),
   get: (id: string) => request<Draft>("/api/drafts/" + encodeURIComponent(id)),
   save: (draft: Draft) => request<DraftInfo>(url(draft), { method: "PUT", headers, body: JSON.stringify(draft.body) }),
   remove: (d: DraftInfo) => request<void>(url(d), { method: "DELETE" }),

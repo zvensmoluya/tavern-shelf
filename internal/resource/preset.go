@@ -2,37 +2,19 @@ package resource
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 
 	"github.com/zvensmoluya/tavern-shelf/internal/manifest"
 )
 
-// RebuildPreset reads only the managed source identified by the stored hash.
 func RebuildPreset(root, relativePath, hash, name string) (Parsed, error) {
-	file, err := os.OpenInRoot(root, relativePath)
+	raw, err := ReadManaged(root, relativePath, hash)
 	if err != nil {
-		return Parsed{}, fmt.Errorf("open managed preset: %w", err)
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxResourceSize {
-		return Parsed{}, fmt.Errorf("invalid managed preset source %q", relativePath)
-	}
-	raw, err := io.ReadAll(io.LimitReader(file, maxResourceSize+1))
-	if err != nil {
-		return Parsed{}, fmt.Errorf("read managed preset: %w", err)
-	}
-	digest := sha256.Sum256(raw)
-	if len(raw) > maxResourceSize || hex.EncodeToString(digest[:]) != hash {
-		return Parsed{}, fmt.Errorf("managed preset does not match its recorded source hash")
+		return Parsed{}, err
 	}
 	parsed, err := ParseJSON(raw, name)
 	if err != nil {

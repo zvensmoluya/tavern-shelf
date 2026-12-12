@@ -156,11 +156,23 @@ func (s source) apply(m Manuscript) error {
 			for ids[strconv.Itoa(nextID)] {
 				nextID++
 			}
-			item = object{"id": nextID, "comment": e.Title, "insertion_order": 100 + len(entries),
+			item = object{"comment": e.Title, "insertion_order": 100 + len(entries),
 				"position": "before_char", "secondary_keys": []string{}, "selective": false, "use_regex": false, "extensions": object{}}
+			if e.Rules != "" {
+				dec := json.NewDecoder(strings.NewReader(e.Rules))
+				dec.UseNumber()
+				if !json.Valid([]byte(e.Rules)) || dec.Decode(&item) != nil || item == nil {
+					return fmt.Errorf("「%s」的导入规则损坏，未导出", e.Title)
+				}
+				if old, ok := item["name"].(string); ok && item["comment"] == old {
+					item["name"] = e.Title
+				}
+				item["comment"] = e.Title
+			}
+			item["id"] = nextID
 			nextID++
 		}
-		if e.Enabled && !e.Constant && len(e.Keys) == 0 && e.Origin == "" {
+		if e.Enabled && !e.Constant && len(e.Keys) == 0 && e.Origin == "" && e.Rules == "" {
 			return fmt.Errorf("请给「%s」填写关键词，或改为常驻", e.Title)
 		}
 		item["content"] = e.Text

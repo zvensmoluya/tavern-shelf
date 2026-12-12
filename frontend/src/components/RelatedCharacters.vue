@@ -62,7 +62,7 @@ async function change(action: string, destination = "") {
         <PopoverPortal>
           <PopoverContent align="end" :side-offset="6" class="z-[70] w-[min(320px,calc(100vw-32px))] rounded-xl border border-shelf-line-strong bg-shelf-surface p-4 text-[11px] shadow-2xl">
             <ShelfButton class="mb-2 w-full" :icon="Pencil" @click="menuOpen = false; emit('edit')">编辑卡片</ShelfButton>
-            <ShelfButton class="mb-4 w-full" :icon="Feather" @click="menuOpen = false; emit('copyDraft')">复制到创作工作台</ShelfButton>
+            <ShelfButton class="mb-4 w-full" :icon="Feather" @click="menuOpen = false; emit('copyDraft')">基于此卡二创</ShelfButton>
             <p class="mb-3 text-shelf-muted">只调整展示关联，每张卡的封面、收藏信息和原件分别保留。</p>
             <label v-if="candidates.length" class="block">关联到另一张卡
               <select v-model="target" aria-label="选择关联卡" class="mt-2 w-full rounded-md border border-shelf-line bg-shelf-raised p-2">

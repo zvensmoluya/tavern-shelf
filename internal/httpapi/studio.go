@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/zvensmoluya/tavern-shelf/internal/app"
+	"github.com/zvensmoluya/tavern-shelf/internal/importer"
 	"github.com/zvensmoluya/tavern-shelf/internal/store"
 	"github.com/zvensmoluya/tavern-shelf/internal/studio"
 )
@@ -35,7 +36,38 @@ func draftBody(w http.ResponseWriter, r *http.Request, body any) bool {
 	return true
 }
 
+func writeWorldbookResult(w http.ResponseWriter, result importer.Result, err error) {
+	var review *app.WorldbookReview
+	switch {
+	case errors.As(err, &review):
+		writeJSON(w, http.StatusOK, map[string]any{"review": review})
+	case errors.Is(err, store.ErrNotFound):
+		writeStoreError(w, err)
+	case err != nil:
+		draftError(w, err)
+	default:
+		status := http.StatusCreated
+		if result.Duplicate {
+			status = http.StatusOK
+		}
+		writeJSON(w, status, map[string]any{"id": result.Resource.ID, "name": result.Name, "duplicate": result.Duplicate})
+	}
+}
+
 func registerStudio(mux *http.ServeMux, a *app.App) {
+	mux.HandleFunc("GET /api/studio/materials/{kind}/{id}", func(w http.ResponseWriter, r *http.Request) {
+		m, err := a.Material(r.Context(), r.PathValue("kind"), r.PathValue("id"), r.URL.Query().Get("original") == "true")
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				writeError(w, http.StatusNotFound, errors.New("找不到这份素材，请重新选择"))
+				return
+			}
+			draftError(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, m)
+	})
 	mux.HandleFunc("GET /api/drafts", func(w http.ResponseWriter, r *http.Request) {
 		list, err := a.Store.Drafts(r.Context())
 		if err != nil {
@@ -45,13 +77,11 @@ func registerStudio(mux *http.ServeMux, a *app.App) {
 		writeJSON(w, http.StatusOK, list)
 	})
 	mux.HandleFunc("POST /api/drafts", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			CharacterID string `json:"characterId"`
-		}
+		var req app.DraftRequest
 		if !draftBody(w, r, &req) {
 			return
 		}
-		draft, err := a.NewDraft(r.Context(), req.CharacterID)
+		draft, err := a.NewDraft(r.Context(), req)
 		if err != nil {
 			draftError(w, err)
 			return
@@ -141,6 +171,19 @@ func registerStudio(mux *http.ServeMux, a *app.App) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(artifact.Raw)
+		return nil
+	})
+	versioned("POST /api/drafts/{id}/worldbook", func(w http.ResponseWriter, r *http.Request, id string, rev int64) error {
+		var req struct {
+			Name         string `json:"name"`
+			Indexes      []int  `json:"indexes"`
+			Confirmation string `json:"confirmation"`
+		}
+		if !draftBody(w, r, &req) {
+			return nil
+		}
+		result, err := a.DraftWorldbook(r.Context(), id, rev, req.Name, req.Indexes, req.Confirmation)
+		writeWorldbookResult(w, result, err)
 		return nil
 	})
 	versioned("POST /api/drafts/{id}/collect", func(w http.ResponseWriter, r *http.Request, id string, rev int64) error {

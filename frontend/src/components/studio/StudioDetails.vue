@@ -38,6 +38,10 @@ function upload(event: Event) {
       </div>
     </div>
     <label class="studio-label mt-6">作者说明<textarea v-model="body.notes" rows="6" class="studio-input leading-7" placeholder="给读者的简介、玩法或注意事项…" /></label>
-    <p v-if="copied" class="mt-5 text-xs leading-6 text-shelf-muted">副本使用当前修订的主卡数据，保留原有正则与脚本。更改条目标题、开场占位符前，请确认它们没有被脚本引用。导出 PNG 会重新编码静态封面。</p>
+    <div v-if="copied" class="mt-5 break-words rounded-lg border border-shelf-line px-4 py-3 text-xs leading-6 text-shelf-muted">
+      <p v-if="body.remix" class="text-shelf-text-soft">二创来源 · {{ body.remix.name || "未命名角色" }} · {{ body.remix.creator || "未知作者" }} · {{ body.remix.personal ? "个人修订" : "作者原版" }}</p>
+      <p v-if="!body.remix || body.remix.parts.extensions || body.remix.parts.regex">更改条目标题和开场占位符前，请检查原卡的正则或脚本引用。</p>
+      <p v-else>未继承原卡正则与扩展。正文中的标签仍按原文保留。</p>
+    </div>
   </section>
 </template>

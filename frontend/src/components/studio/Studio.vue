@@ -5,9 +5,9 @@ import ShelfButton from "@/components/ui/ShelfButton.vue";
 import ShelfIconButton from "@/components/ui/ShelfIconButton.vue";
 import StudioEditor from "./StudioEditor.vue";
 import { drafts, type Draft, type DraftInfo } from "@/lib/studio";
-import type { TransferTarget } from "@/types";
+import type { Character, ShelfResource, TransferTarget } from "@/types";
 
-const props = defineProps<{ copyFrom: string }>();
+const props = defineProps<{ initialDraft: string; characters: Character[]; resources: ShelfResource[] }>();
 const emit = defineEmits<{ notify: [message: string, error?: boolean]; collected: []; preview: [target: TransferTarget] }>();
 const list = ref<DraftInfo[]>([]);
 const draft = ref<Draft>();
@@ -41,9 +41,9 @@ function load() {
   return run(async () => { list.value = await drafts.list(); });
 }
 
-function open(id?: string, source?: string) {
+function open(id?: string) {
   return run(async () => {
-    const d = id ? await drafts.get(id) : await drafts.create(source);
+    const d = id ? await drafts.get(id) : await drafts.create();
     draft.value = d;
     cover.value = d.hasCover ? drafts.cover(d) : "";
     stopWatching = watch(draft.value.body, () => {
@@ -142,7 +142,7 @@ function onVisibility() {
   if (document.hidden && dirty.value && !busy.value) void flush();
 }
 onMounted(() => {
-  if (props.copyFrom) void open(undefined, props.copyFrom);
+  if (props.initialDraft) void open(props.initialDraft);
   else void load();
   window.addEventListener("keydown", keydown);
   window.addEventListener("beforeunload", beforeUnload);
@@ -166,6 +166,7 @@ onBeforeUnmount(() => {
       <ShelfButton v-else @click="error = ''">关闭</ShelfButton>
     </div>
     <StudioEditor v-if="draft" :draft="draft" :cover="cover" :busy="busy" :saving="saving" :dirty="dirty"
+      :characters="characters" :resources="resources" :flush="flush" @book-saved="emit('collected'); emit('notify', $event)"
       @back="leave" @save="flush" @action="action" />
     <div v-else class="shelf-scrollbar min-h-0 flex-1 overflow-y-auto">
       <div class="mx-auto max-w-[1160px] px-6 pb-14 pt-12 sm:px-12 sm:pt-20">
@@ -182,7 +183,7 @@ onBeforeUnmount(() => {
             <Feather :size="76" :stroke-width=".8" /><span class="h-px w-2/5 bg-amber-100/20" />
           </div>
           <h2 class="mb-3 text-xl font-medium sm:text-2xl">从一句开场白开始</h2>
-          <p class="max-w-[365px] text-sm leading-7 text-shelf-muted sm:max-w-[52%]">写下人物和故事，随时用 Player 试玩。也可以从角色详情的「更多操作」复制一张收藏卡。</p>
+          <p class="max-w-[365px] text-sm leading-7 text-shelf-muted sm:max-w-[52%]">写下人物和故事，随时用 Player 试玩。也可以在角色详情的「更多操作」中选择「基于此卡二创」。</p>
           <ShelfButton class="mt-7 self-start !border-amber-200/30 !bg-amber-200 !text-shelf-canvas hover:!bg-amber-100" :icon="FilePlus2" @click="open()">新建角色卡</ShelfButton>
         </div>
         <template v-else-if="list.length">
@@ -196,7 +197,7 @@ onBeforeUnmount(() => {
               <span v-else class="grid h-16 w-12 shrink-0 place-items-center rounded-md border border-shelf-line bg-shelf-surface text-amber-100/60"><BookOpenText :size="21" :stroke-width="1.4" /></span>
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-[15px] font-medium group-hover:text-amber-200">{{ item.name || "未命名角色" }}</span>
-                <span class="mt-1.5 block text-xs text-shelf-muted">{{ item.copied ? "收藏副本 · " : "" }}{{ new Date(item.updated).toLocaleString() }}</span>
+                <span class="mt-1.5 block text-xs text-shelf-muted">{{ item.copied ? "二创 · " : "" }}{{ new Date(item.updated).toLocaleString() }}</span>
               </span>
               <ArrowUpRight :size="17" class="text-shelf-muted group-hover:text-amber-200" />
             </button>

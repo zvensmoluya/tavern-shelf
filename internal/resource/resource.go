@@ -2,6 +2,8 @@ package resource
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -59,6 +61,28 @@ type worldInfoEntry struct {
 type indexedEntry struct {
 	key   string
 	entry worldInfoEntry
+}
+
+// ReadManaged reads only the managed source identified by the stored hash.
+func ReadManaged(root, relativePath, hash string) ([]byte, error) {
+	file, err := os.OpenInRoot(root, relativePath)
+	if err != nil {
+		return nil, fmt.Errorf("open managed resource: %w", err)
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxResourceSize {
+		return nil, fmt.Errorf("invalid managed resource %q", relativePath)
+	}
+	raw, err := io.ReadAll(io.LimitReader(file, maxResourceSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("read managed resource: %w", err)
+	}
+	digest := sha256.Sum256(raw)
+	if len(raw) > maxResourceSize || hex.EncodeToString(digest[:]) != hash {
+		return nil, fmt.Errorf("managed resource does not match its recorded source hash")
+	}
+	return raw, nil
 }
 
 func ParseFile(path string) (Parsed, error) {

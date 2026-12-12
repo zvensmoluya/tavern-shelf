@@ -28,14 +28,15 @@ type Draft struct {
 }
 
 type Manuscript struct {
-	Name     string    `json:"name"`
-	Creator  string    `json:"creator"`
-	Version  string    `json:"version"`
-	Notes    string    `json:"notes"`
-	Tags     []string  `json:"tags"`
-	Entries  []Entry   `json:"entries"`
-	Openings []Opening `json:"openings"`
-	Styles   []Style   `json:"styles"`
+	Remix    *Attribution `json:"remix,omitempty"`
+	Name     string       `json:"name"`
+	Creator  string       `json:"creator"`
+	Version  string       `json:"version"`
+	Notes    string       `json:"notes"`
+	Tags     []string     `json:"tags"`
+	Entries  []Entry      `json:"entries"`
+	Openings []Opening    `json:"openings"`
+	Styles   []Style      `json:"styles"`
 }
 
 type Entry struct {
@@ -47,6 +48,8 @@ type Entry struct {
 	Keys     []string `json:"keys"`
 	// Empty for new entries, index for original book entries, field name for built-in text.
 	Origin string `json:"origin"`
+	// Imported rule data travels as opaque JSON text, never as JS numbers.
+	Rules string `json:"rules,omitempty"`
 }
 
 type Opening struct {
@@ -141,11 +144,16 @@ func parse(base []byte) (source, error) {
 }
 
 func FromCard(base []byte) (Manuscript, error) {
-	m := Blank()
 	s, err := parse(base)
 	if err != nil {
-		return m, err
+		return Manuscript{}, err
 	}
+	return s.manuscript()
+}
+
+func (s source) manuscript() (Manuscript, error) {
+	m := Blank()
+	var err error
 	// Refuse ambiguous types instead of overwriting them with form defaults.
 	str := func(v any) string {
 		if v == nil {

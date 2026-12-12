@@ -26,17 +26,22 @@ func (r *WorldbookReview) Error() string {
 }
 
 func (a *App) CopyWorldbook(ctx context.Context, id, name, confirmation string) (importer.Result, error) {
-	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > 120 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
-		return importer.Result{}, errors.New("请输入 1 至 120 个字符的书名")
-	}
-	c, doc, _, err := a.currentDocument(ctx, id)
+	c, doc, _, err := a.cardDocument(ctx, id, false)
 	if err != nil {
 		return importer.Result{}, err
 	}
 	book, err := doc.EmbeddedWorldbook()
 	if err != nil {
 		return importer.Result{}, err
+	}
+	origins := library.WorldbookOrigins{c.ID: {Name: c.Name, Filename: c.SourceFilename}}
+	return a.saveWorldbook(ctx, book, name, confirmation, origins)
+}
+
+func (a *App) saveWorldbook(ctx context.Context, book []byte, name, confirmation string, origins library.WorldbookOrigins) (importer.Result, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > 120 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return importer.Result{}, errors.New("请输入 1 至 120 个字符的书名")
 	}
 	raw, warnings, err := resource.StandaloneWorldbook(book, name)
 	if err != nil {
@@ -63,8 +68,7 @@ func (a *App) CopyWorldbook(ctx context.Context, id, name, confirmation string) 
 	}, name)
 	stem = strings.TrimRight(stem, ". ")
 	if len(stem) > 160 || !filepath.IsLocal(stem+".json") || stem == "" {
-		stem = "worldbook-" + c.SourceHash[:12]
+		stem = fmt.Sprintf("worldbook-%x", sha256.Sum256(raw))[:22]
 	}
-	origins := library.WorldbookOrigins{c.ID: {Name: c.Name, Filename: c.SourceFilename}}
 	return a.importReader(ctx, stem+".json", bytes.NewReader(raw), MaxUploadSize, ErrUploadTooLarge, "worldbook-", false, origins)
 }

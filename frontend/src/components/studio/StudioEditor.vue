@@ -2,7 +2,7 @@
 import { computed, nextTick, ref } from "vue";
 import {
   ArrowLeft, ArrowDown, ArrowUp, BookOpen, Check, ChevronDown, Circle, Copy, Download,
-  Folder, GripVertical, LibraryBig, ListTree, Merge, PanelLeftClose,
+  BookPlus, Folder, GripVertical, Import, LibraryBig, ListTree, Merge, PanelLeftClose,
   Plus, QrCode, Scissors, Search, Settings2, Sparkles, Trash2, X,
 } from "@lucide/vue";
 import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverPortal, SwitchRoot, SwitchThumb } from "reka-ui";
@@ -12,10 +12,15 @@ import CardTextEditor from "@/components/CardTextEditor.vue";
 import { builtIn, estimate, newEntry, newStyle, type Draft, type Entry, type Opening, type Decoration } from "@/lib/studio";
 import StudioDetails from "./StudioDetails.vue";
 import StyleForm from "./StyleForm.vue";
+import MaterialDialog from "./MaterialDialog.vue";
+import type { Character, ShelfResource } from "@/types";
 
-const props = defineProps<{ draft: Draft; cover: string; busy: boolean; dirty: boolean; saving: boolean }>();
+const props = defineProps<{
+  draft: Draft; cover: string; busy: boolean; dirty: boolean; saving: boolean;
+  characters: Character[]; resources: ShelfResource[]; flush: () => Promise<boolean>;
+}>();
 const emit = defineEmits<{
-  back: []; save: [];
+  back: []; save: []; bookSaved: [message: string];
   action: [kind: "preview" | "json" | "png" | "collect" | "cover", file?: File];
 }>();
 const body = props.draft.body;
@@ -35,6 +40,7 @@ const settings = ref(false);
 const exporting = ref(false);
 const hideOutline = ref(false);
 const drawer = ref(false);
+const materials = ref<"entries" | "openings" | "save">();
 const editor = ref<InstanceType<typeof CardTextEditor>>();
 const title = ref<HTMLInputElement>();
 const main = ref<HTMLElement>();
@@ -85,6 +91,18 @@ function add() {
   else body.styles.push(newStyle());
   select(tab.value, items.value.length - 1);
   void nextTick(() => title.value?.select());
+}
+
+function insertMaterial(entries: Entry[], openings: Opening[]) {
+  const firstEntry = body.entries.length;
+  const firstOpening = body.openings.length;
+  body.entries = body.entries.concat(entries);
+  body.openings = body.openings.concat(openings);
+  materials.value = undefined;
+  query.value = "";
+  if (entries.length) select("entries", firstEntry);
+  else select("openings", firstOpening);
+  hint.value = [entries.length && entries.length + " 条设定", openings.length && openings.length + " 条备用开场"].filter(Boolean).join("、") + "已导入";
 }
 
 function insertFormat(text: string) {
@@ -220,6 +238,10 @@ function openPage(page: "read" | "details") {
         <p v-if="query && !results.length" class="p-3 text-xs text-shelf-muted">没有匹配的内容</p>
         <ShelfButton v-if="!query" :icon="Plus" class="mt-1 w-full border-dashed" @click="add()">新增{{ tabLabel }}</ShelfButton>
       </div>
+      <div v-if="tab !== 'styles'" class="mt-2 grid gap-1 px-3">
+        <ShelfButton :icon="Import" :disabled="busy" @click="materials = tab === 'openings' ? 'openings' : 'entries'">从素材库导入</ShelfButton>
+        <ShelfButton v-if="tab === 'entries' && body.entries.length" variant="quiet" :icon="BookPlus" :disabled="busy" @click="materials = 'save'">另存为独立世界书</ShelfButton>
+      </div>
       <div class="mt-3 border-t border-shelf-line px-5 py-4 text-[11px] text-shelf-muted" title="按中文每字约 1 token，英文每 4 字符约 1 token 粗估。未计算模板、预设或聊天历史。">常驻设定 · {{ always.length.toLocaleString() }} 字符<br><span class="mt-1 block text-shelf-text-soft">约 {{ estimate(always).toLocaleString() }} tokens</span></div>
     </aside>
 
@@ -282,7 +304,7 @@ function openPage(page: "read" | "details") {
               <label v-if="!entry.constant" class="studio-label sm:col-span-2">关键词
                 <input :value="entry.keys.join('，')" placeholder="用逗号分隔" class="studio-input" @change="entry.keys = ($event.target as HTMLInputElement).value.split(/[,，]/).map(s => s.trim()).filter(Boolean)">
               </label>
-              <p v-if="entry.origin" class="text-xs leading-5 text-shelf-muted sm:col-span-2">副本保留原卡的高级触发条件和插入优先级。改名可能影响脚本引用。</p>
+              <p v-if="entry.origin || entry.rules" class="text-xs leading-5 text-shelf-muted sm:col-span-2">保留来源条目的高级触发条件和插入优先级。改名可能影响脚本引用。</p>
             </div>
             <input id="edit-field-label" ref="title" v-model="active.title" :aria-label="tabLabel + '标题'" :readonly="fixed" :placeholder="'未命名' + tabLabel" class="mb-3 w-full shrink-0 border-0 bg-transparent text-2xl font-semibold leading-relaxed tracking-tight outline-none placeholder:text-shelf-quiet">
             <CardTextEditor v-if="'text' in active" :key="tab + index" ref="editor" v-model="active.text" original="" :compare="false" :disabled="false" writing
@@ -293,11 +315,13 @@ function openPage(page: "read" | "details") {
           <div v-else class="my-auto space-y-4 text-center">
             <Sparkles v-if="tab === 'styles'" :size="28" class="mx-auto text-amber-200" />
             <h2 class="text-lg font-medium">{{ tab === "styles" ? "让状态文字有自己的样式" : "写下第一条设定" }}</h2>
-            <p v-if="tab === 'styles'" class="mx-auto max-w-md text-sm leading-7 text-shelf-muted">给一段带标签的回复添加信息面板、彩色标签或折叠效果。{{ draft.copied ? "原卡正则会原样保留，这里只列出新增规则。" : "" }}</p>
+            <p v-if="tab === 'styles'" class="mx-auto max-w-md text-sm leading-7 text-shelf-muted">给一段带标签的回复添加信息面板、彩色标签或折叠效果。{{ draft.copied && (body.remix?.parts.regex ?? true) ? "原卡正则会原样保留，这里只列出新增规则。" : "" }}</p>
             <ShelfButton :icon="Plus" @click="add()">新增{{ tabLabel }}</ShelfButton>
           </div>
         </div>
       </div>
     </div>
   </div>
+  <MaterialDialog v-if="materials" :mode="materials" :draft="draft" :index="index" :characters="characters" :resources="resources" :flush="flush"
+    @close="materials = undefined" @insert="insertMaterial" @saved="materials = undefined; emit('bookSaved', $event)" />
 </template>
