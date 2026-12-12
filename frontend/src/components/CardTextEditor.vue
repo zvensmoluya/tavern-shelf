@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Compartment, EditorState } from "@codemirror/state";
-import { EditorView, highlightActiveLineGutter, keymap, lineNumbers, type ViewUpdate } from "@codemirror/view";
+import { EditorView, highlightActiveLineGutter, keymap, lineNumbers, placeholder, type ViewUpdate } from "@codemirror/view";
 import { history, historyKeymap, standardKeymap } from "@codemirror/commands";
 import { getChunks, unifiedMergeView } from "@codemirror/merge";
 import { ArrowDown } from "@lucide/vue";
 import ShelfButton from "@/components/ui/ShelfButton.vue";
 
-const props = defineProps<{ modelValue: string; original: string; compare: boolean; disabled: boolean }>();
+const props = defineProps<{ modelValue: string; original: string; compare: boolean; disabled: boolean; hint?: string }>();
 const emit = defineEmits<{ "update:modelValue": [text: string] }>();
 const host = ref<HTMLElement>();
 const changeCount = ref(0);
@@ -56,7 +56,7 @@ function updatedText(update: ViewUpdate): string {
 function createState() {
   return EditorState.create({ doc: raw, extensions: [
     EditorView.cspNonce.of(document.querySelector<HTMLMetaElement>('meta[name="shelf-editor-style"]')?.nonce || ""),
-    lineNumbers(), highlightActiveLineGutter(), EditorView.lineWrapping, history(),
+    ...(props.hint ? [placeholder(props.hint)] : [lineNumbers(), highlightActiveLineGutter()]), EditorView.lineWrapping, history(),
     keymap.of([...historyKeymap, ...standardKeymap]),
     EditorView.contentAttributes.of({ id: "edit-body", "aria-labelledby": "edit-field-label", "aria-multiline": "true", spellcheck: "false" }),
     EditorView.theme({}, { dark: true }),
@@ -103,7 +103,20 @@ function nextChange() {
   view.dispatch({ selection: { anchor: next.fromB }, effects: EditorView.scrollIntoView(next.fromB, { y: "center" }) });
   view.focus();
 }
-defineExpose({ focusRange });
+function splitAtCursor() {
+  const range = view?.state.selection.main;
+  if (!range) return;
+  function offset(pos: number) {
+    let end = pos;
+    for (let i = raw.indexOf("\r\n"); i >= 0 && i < end; i = raw.indexOf("\r\n", i + 2)) end++;
+    return end;
+  }
+  const start = offset(range.from);
+  const end = range.empty ? raw.length : offset(range.to);
+  if (start === end || end - start === raw.length) return;
+  return { rest: raw.slice(0, start) + raw.slice(end), extracted: raw.slice(start, end) };
+}
+defineExpose({ focusRange, splitAtCursor });
 </script>
 
 <template>
@@ -115,7 +128,7 @@ defineExpose({ focusRange });
         <ShelfButton class="ml-auto" variant="quiet" :icon="ArrowDown" @click="nextChange">下一处改动</ShelfButton>
       </template>
     </div>
-    <div ref="host" class="card-editor-text min-h-0 flex-1" />
+    <div ref="host" class="card-editor-text min-h-0 flex-1" :class="{ writing: hint }" />
   </div>
 </template>
 
@@ -125,6 +138,10 @@ defineExpose({ focusRange });
 .card-editor-text :deep(.cm-scroller) { font-family: var(--font-sans); line-height: 1.85; overflow: auto; }
 .card-editor-text :deep(.cm-content) { padding: 12px 0; caret-color: var(--color-shelf-text); }
 .card-editor-text :deep(.cm-line) { padding-inline: 10px; }
+.writing :deep(.cm-scroller) { font-size: 16px; line-height: 2; }
+.writing :deep(.cm-line) { padding-inline: 0 8px; }
+.writing :deep(.cm-placeholder) { color: var(--color-shelf-quiet); }
+.writing :deep(.cm-content) { padding-bottom: 20vh; }
 .card-editor-text :deep(.cm-gutters) { background: var(--color-shelf-surface); color: var(--color-shelf-quiet); border-color: var(--color-shelf-line); font-family: var(--font-mono); }
 .card-editor-text :deep(.cm-activeLineGutter) { color: var(--color-shelf-text); background: var(--color-shelf-soft); }
 .card-editor-text :deep(.cm-deletedChunk) { background-color: #40272b; }

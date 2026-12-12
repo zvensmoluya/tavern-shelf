@@ -19,6 +19,9 @@ import { api } from "@/lib/api";
 import type { Character, CharacterOrganization, Collection, ConnectorPairing, ConnectorStatus, LibrarySection, ShelfResource, ShelfStatus, TransferTarget, TrashItem } from "@/types";
 
 const CharacterEditor = defineAsyncComponent(() => import("@/components/CharacterEditor.vue"));
+const Studio = defineAsyncComponent(() => import("@/components/studio/Studio.vue"));
+const studio = ref<{ leave: () => Promise<boolean> }>();
+const copyFrom = ref("");
 const characters = ref<Character[]>([]);
 const resources = ref<ShelfResource[]>([]);
 const collections = ref<Collection[]>([]);
@@ -281,7 +284,9 @@ async function openInbox(path?: string) {
   }
 }
 
-function selectSection(section: LibrarySection) {
+async function selectSection(section: LibrarySection, source = "") {
+  if (studio.value && !(await studio.value.leave())) return;
+  copyFrom.value = source;
   activeSection.value = section;
   query.value = "";
   toolsOpen.value = false;
@@ -546,7 +551,9 @@ onBeforeUnmount(() => {
   <div class="grid min-h-screen grid-cols-[76px_minmax(0,1fr)] bg-shelf-canvas max-[610px]:block">
     <ShelfRail :tools-open="toolsOpen" :active-section="activeSection" @select-section="selectSection" @toggle-tools="toggleTools" />
 
-    <main class="min-w-0 max-[610px]:pb-16">
+    <Studio v-if="activeSection === 'studio'" ref="studio" :copy-from="copyFrom"
+      @notify="showNotice" @collected="loadLibrary(true)" @preview="transferTarget = $event" />
+    <main v-else class="min-w-0 max-[610px]:pb-16">
       <LibraryHeader
         v-model:query="query"
         :count="sectionMeta.count"
@@ -653,6 +660,7 @@ onBeforeUnmount(() => {
     @changed="loadLibrary(true)"
     :open="Boolean(selected) && !editingID"
     @edit="editingID = selectedID"
+    @copy-draft="selectSection('studio', selectedID || '')"
     :character="selected"
     :collections="collections"
     :deleting="deleting"
@@ -665,7 +673,7 @@ onBeforeUnmount(() => {
 
   <CharacterEditor v-if="selected && editingID === selected.id" :key="editingID" :character="selected"
     @close="editingID = null" @saved="editingID = null; showNotice('卡片已保存'); loadLibrary(true)" />
-  <DropImportOverlay :importing="importing" @import="importDroppedFiles" />
+  <DropImportOverlay v-if="activeSection !== 'studio'" :importing="importing" @import="importDroppedFiles" />
   <LinkImportDialog v-model:open="linkImportOpen" @imported="result => { showNotice(result.duplicate ? `${result.name} 已在 Shelf` : `已收藏 ${result.name}`); void loadLibrary(true); void loadStatus(); }" />
 
   <ResourceDetailDialog

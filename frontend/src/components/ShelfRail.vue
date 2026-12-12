@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BookOpenText, LibraryBig, Settings2, SlidersHorizontal } from "@lucide/vue";
+import { BookOpenText, LibraryBig, Settings2, SlidersHorizontal, Feather } from "@lucide/vue";
 import type { LibrarySection } from "@/types";
 
 defineProps<{ toolsOpen: boolean; activeSection: LibrarySection }>();
@@ -41,6 +41,12 @@ const brandMarkURL = `${import.meta.env.BASE_URL}brand-mark.png`;
       >
         <SlidersHorizontal :size="18" :stroke-width="1.7" aria-hidden="true" />
         <span class="text-[9px] font-medium">预设</span>
+      </button>
+      <button type="button" class="flex w-[60px] flex-col items-center gap-1.5 rounded-lg px-2 py-2.5 transition"
+        :class="activeSection === 'studio' ? 'bg-amber-200/10 text-amber-200' : 'text-shelf-muted hover:bg-white/[.045] hover:text-shelf-text'"
+        :aria-current="activeSection === 'studio' ? 'page' : undefined" @click="$emit('selectSection', 'studio')">
+        <Feather :size="18" :stroke-width="1.7" aria-hidden="true" />
+        <span class="text-[9px] font-medium">创作</span>
       </button>
     </nav>
 

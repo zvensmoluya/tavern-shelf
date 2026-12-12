@@ -31,6 +31,8 @@
 }
 
 @layer utilities {
+  .studio-input { @apply w-full min-w-0 rounded-lg border border-shelf-line bg-shelf-surface px-3 py-2.5 text-sm text-shelf-text outline-none placeholder:text-shelf-quiet focus:border-amber-200/45; }
+  .studio-label { @apply flex min-w-0 flex-col gap-2 text-xs text-shelf-muted; }
   .shelf-scrollbar { scrollbar-color: #3b424d transparent; scrollbar-width: thin; }
   .shelf-scrollbar::-webkit-scrollbar { width: 9px; }
   .shelf-scrollbar::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 99px; background: #3b424d; background-clip: padding-box; }

@@ -40,6 +40,7 @@ func HandlerWithConnectorOrigins(application *app.App, connectorOrigins []string
 		return nil, fmt.Errorf("open embedded UI: %w", err)
 	}
 	mux := http.NewServeMux()
+	registerStudio(mux, application)
 	mux.HandleFunc("POST /api/characters/{id}/worldbook", func(w http.ResponseWriter, r *http.Request) {
 		mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if mediaType != "application/json" {

@@ -1,6 +1,6 @@
 import type { CardEditor, PersonalEdits, Character, CharacterOrganization, Collection, ConnectorPairing, ConnectorStatus, ImportResult, RestoreSummary, ShelfResource, ShelfStatus, TransferSession, TransferTarget, TrashItem } from "@/types";
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { cache: "no-store", ...init });
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { error?: string } | null;
@@ -93,7 +93,8 @@ export const api = {
   }),
   removeCharacter: (id: string) => request<void>(`/api/characters/${id}`, { method: "DELETE" }),
   removeResource: (id: string) => request<void>(`/api/resources/${id}`, { method: "DELETE" }),
-  createTransfer: (target: TransferTarget) => request<TransferSession>("/api/transfers", {
+  createTransfer: (target: TransferTarget) => request<TransferSession>(target.draftRevision
+    ? `/api/drafts/${encodeURIComponent(target.id)}/transfer?revision=${target.draftRevision}` : "/api/transfers", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ kind: target.kind, id: target.id }),

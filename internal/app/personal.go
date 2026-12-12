@@ -33,6 +33,14 @@ func editVersion(c library.Character) string {
 }
 
 func openEditSource(c library.Character, path string) (*card.EditDocument, error) {
+	raw, err := readEditSource(c, path)
+	if err != nil {
+		return nil, err
+	}
+	return card.OpenEditor(raw)
+}
+
+func readEditSource(c library.Character, path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, fmt.Errorf("open card for editing: %w", err)
@@ -45,7 +53,32 @@ func openEditSource(c library.Character, path string) (*card.EditDocument, error
 	if int64(len(raw)) > card.MaxSourceSize || fmt.Sprintf("%x", sha256.Sum256(raw)) != c.SourceHash {
 		return nil, errors.New("原件大小或校验值异常，无法编辑")
 	}
-	return card.OpenEditor(raw)
+	return raw, nil
+}
+
+func (a *App) currentDocument(ctx context.Context, id string) (library.Character, *card.EditDocument, []byte, error) {
+	a.editMu.Lock()
+	defer a.editMu.Unlock()
+	c, path, err := a.SourcePath(ctx, id)
+	if err != nil {
+		return c, nil, nil, err
+	}
+	raw, err := readEditSource(c, path)
+	if err != nil {
+		return c, nil, nil, err
+	}
+	doc, err := card.OpenEditor(raw)
+	if err == nil && c.Personal != nil {
+		raw, err = doc.Render(c.Personal.Edits)
+		if err != nil {
+			return c, nil, nil, err
+		}
+		if fmt.Sprintf("%x", sha256.Sum256(raw)) != c.Personal.Hash {
+			return c, nil, nil, errors.New("个人修订未通过完整性校验")
+		}
+		doc, err = card.OpenEditor(raw)
+	}
+	return c, doc, raw, err
 }
 
 func (a *App) Editor(ctx context.Context, id string) (Editor, error) {

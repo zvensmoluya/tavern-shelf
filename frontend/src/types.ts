@@ -180,9 +180,10 @@ export interface ShelfResource {
   preset?: PresetManifest;
 }
 
-export type LibrarySection = "characters" | "worldbooks" | "presets";
+export type LibrarySection = "characters" | "worldbooks" | "presets" | "studio";
 
 export interface TransferTarget {
+  draftRevision?: number;
   kind: "character" | "worldbook" | "preset";
   id: string;
   name: string;

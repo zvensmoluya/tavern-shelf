@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import { Check, Ellipsis, Pencil, Undo2 } from "@lucide/vue";
+import { Check, Ellipsis, Feather, Pencil, Undo2 } from "@lucide/vue";
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from "reka-ui";
 import CharacterCover from "@/components/CharacterCover.vue";
 import ShelfButton from "@/components/ui/ShelfButton.vue";
@@ -11,7 +11,7 @@ import { formatImported } from "@/lib/format";
 import type { Character } from "@/types";
 
 const props = defineProps<{ character: Character; characters: Character[]; matchingIds: string[] }>();
-const emit = defineEmits<{ select: [id: string]; changed: []; edit: [] }>();
+const emit = defineEmits<{ select: [id: string]; changed: []; edit: []; copyDraft: [] }>();
 const related = computed(() => membersOf(props.characters, props.character).filter(item => item.id !== props.character.id));
 const candidates = computed(() => props.characters.filter(item => groupID(item) !== groupID(props.character)));
 const choices = computed(() => membersOf(props.characters, props.character).sort((a, b) => Number(props.matchingIds.includes(b.id)) - Number(props.matchingIds.includes(a.id))));
@@ -61,7 +61,8 @@ async function change(action: string, destination = "") {
         <PopoverTrigger as-child><ShelfIconButton :icon="Ellipsis" label="更多操作" :size="15" /></PopoverTrigger>
         <PopoverPortal>
           <PopoverContent align="end" :side-offset="6" class="z-[70] w-[min(320px,calc(100vw-32px))] rounded-xl border border-shelf-line-strong bg-shelf-surface p-4 text-[11px] shadow-2xl">
-            <ShelfButton class="mb-4 w-full" :icon="Pencil" @click="menuOpen = false; emit('edit')">编辑卡片</ShelfButton>
+            <ShelfButton class="mb-2 w-full" :icon="Pencil" @click="menuOpen = false; emit('edit')">编辑卡片</ShelfButton>
+            <ShelfButton class="mb-4 w-full" :icon="Feather" @click="menuOpen = false; emit('copyDraft')">复制到创作工作台</ShelfButton>
             <p class="mb-3 text-shelf-muted">只调整展示关联，每张卡的封面、收藏信息和原件分别保留。</p>
             <label v-if="candidates.length" class="block">关联到另一张卡
               <select v-model="target" aria-label="选择关联卡" class="mt-2 w-full rounded-md border border-shelf-line bg-shelf-raised p-2">

@@ -67,6 +67,15 @@ CREATE TABLE IF NOT EXISTS characters (
     manifest_json TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS idx_characters_imported_at ON characters(imported_at DESC);
+CREATE TABLE IF NOT EXISTS studio_drafts (
+    id TEXT PRIMARY KEY,
+    revision INTEGER NOT NULL,
+    updated TEXT NOT NULL,
+    name TEXT NOT NULL,
+    manuscript BLOB NOT NULL,
+    base BLOB,
+    cover BLOB
+);
 CREATE TABLE IF NOT EXISTS inbox_directories (
     path TEXT PRIMARY KEY,
     position INTEGER NOT NULL

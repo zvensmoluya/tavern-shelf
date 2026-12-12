@@ -43,7 +43,7 @@ import { api } from "@/lib/api";
 import type { Character, CharacterOrganization, Collection, RegexScript } from "@/types";
 
 const props = defineProps<{ open: boolean; matchingIds: string[]; characters: Character[]; character: Character | null; collections: Collection[]; deleting: boolean; savingOrganization: boolean }>();
-const emit = defineEmits<{ select: [id: string]; changed: []; edit: []; bookSaved: [characterID: string, resourceID: string, duplicate: boolean]; "update:open": [open: boolean]; remove: [character: Character]; transfer: [character: Character]; organize: [organization: CharacterOrganization] }>();
+const emit = defineEmits<{ select: [id: string]; changed: []; edit: []; copyDraft: []; bookSaved: [characterID: string, resourceID: string, duplicate: boolean]; "update:open": [open: boolean]; remove: [character: Character]; transfer: [character: Character]; organize: [organization: CharacterOrganization] }>();
 
 const favorite = ref(false);
 const note = ref("");
@@ -156,7 +156,7 @@ function saveOrganization() {
               <span v-if="profile.characterVersion" class="before:mr-2 before:text-shelf-quiet before:content-['·']">版本 {{ profile.characterVersion }}</span>
             </div>
 
-            <RelatedCharacters :character="character" :characters="characters" :matching-ids="matchingIds" @edit="emit('edit')" @select="emit('select', $event)" @changed="emit('changed')" />
+            <RelatedCharacters :character="character" :characters="characters" :matching-ids="matchingIds" @edit="emit('edit')" @copy-draft="emit('copyDraft')" @select="emit('select', $event)" @changed="emit('changed')" />
             <div v-if="profile.tags?.length" class="mb-6 flex flex-wrap gap-1.5">
               <span v-for="tag in profile.tags" :key="tag" class="rounded-full border border-shelf-line px-2.5 py-1 text-[10px] text-shelf-muted">{{ tag }}</span>
             </div>

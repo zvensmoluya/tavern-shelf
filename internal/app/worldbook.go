@@ -11,7 +11,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/zvensmoluya/tavern-shelf/internal/card"
 	"github.com/zvensmoluya/tavern-shelf/internal/importer"
 	"github.com/zvensmoluya/tavern-shelf/internal/library"
 	"github.com/zvensmoluya/tavern-shelf/internal/resource"
@@ -31,28 +30,9 @@ func (a *App) CopyWorldbook(ctx context.Context, id, name, confirmation string) 
 	if name == "" || utf8.RuneCountInString(name) > 120 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
 		return importer.Result{}, errors.New("请输入 1 至 120 个字符的书名")
 	}
-	a.editMu.Lock()
-	defer a.editMu.Unlock()
-	c, path, err := a.SourcePath(ctx, id)
+	c, doc, _, err := a.currentDocument(ctx, id)
 	if err != nil {
 		return importer.Result{}, err
-	}
-	doc, err := openEditSource(c, path)
-	if err != nil {
-		return importer.Result{}, err
-	}
-	if c.Personal != nil {
-		raw, err := doc.Render(c.Personal.Edits)
-		if err != nil {
-			return importer.Result{}, err
-		}
-		if fmt.Sprintf("%x", sha256.Sum256(raw)) != c.Personal.Hash {
-			return importer.Result{}, errors.New("个人修订未通过完整性校验")
-		}
-		doc, err = card.OpenEditor(raw)
-		if err != nil {
-			return importer.Result{}, err
-		}
 	}
 	book, err := doc.EmbeddedWorldbook()
 	if err != nil {

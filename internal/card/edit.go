@@ -164,6 +164,9 @@ func readEditPayload(raw []byte) (*editPayload, error) {
 func (d *EditDocument) Fields() []EditField { return d.primary.fields }
 func (d *EditDocument) CanAdd() bool        { return d.primary.canAdd }
 
+// Payload returns the authoritative JSON for an independent working copy.
+func (d *EditDocument) Payload() []byte { return bytes.Clone(d.primary.raw) }
+
 // EmbeddedWorldbook returns the original JSON object from the same payload
 // selected by the card reader, rather than its lossy display projection.
 func (d *EditDocument) EmbeddedWorldbook() (json.RawMessage, error) {

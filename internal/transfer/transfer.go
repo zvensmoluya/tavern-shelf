@@ -1,6 +1,7 @@
 package transfer
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -30,6 +31,7 @@ const (
 var ErrNotFound = errors.New("transfer session not found")
 
 type Source struct {
+	snapshot    []byte
 	Kind        string
 	ID          string
 	Name        string
@@ -117,6 +119,17 @@ func (s *Server) Create(ctx context.Context, kind, id string) (Session, error) {
 	if err := validateSource(&source); err != nil {
 		return Session{}, err
 	}
+	return s.start(source)
+}
+
+// CreatePreview pins the exported bytes for the lifetime of the QR session.
+// Further edits must never change the file a player has agreed to import.
+func (s *Server) CreatePreview(name, filename string, raw []byte) (Session, error) {
+	return s.start(Source{Kind: "character", Name: name, Filename: filename, Size: int64(len(raw)),
+		SHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), ContentType: contentType(filename), snapshot: raw})
+}
+
+func (s *Server) start(source Source) (Session, error) {
 	if err := s.ensureStarted(); err != nil {
 		return Session{}, err
 	}
@@ -128,6 +141,16 @@ func (s *Server) Create(ctx context.Context, kind, id string) (Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.removeExpiredLocked()
+	if source.snapshot != nil {
+		total := len(source.snapshot)
+		for _, prev := range s.sessions {
+			total += len(prev.source.snapshot)
+		}
+		if total > 128<<20 {
+			return Session{}, errors.New("请先关闭其他试玩会话")
+		}
+		time.AfterFunc(s.ttl, func() { _ = s.Revoke(token) })
+	}
 	if s.listener == nil {
 		return Session{}, errors.New("transfer listener has closed")
 	}
@@ -258,6 +281,12 @@ func (s *Server) serveManifest(w http.ResponseWriter, r *http.Request, session S
 }
 
 func (s *Server) serveSource(w http.ResponseWriter, r *http.Request, session Session) {
+	if session.source.snapshot != nil {
+		w.Header().Set("Content-Type", session.source.ContentType)
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", safeFilename(session.Filename)))
+		http.ServeContent(w, r, session.Filename, time.Time{}, bytes.NewReader(session.source.snapshot))
+		return
+	}
 	serveFile(w, r, session.source.Path, session.Filename, session.Size, session.SHA256, session.source.ContentType)
 }
 
