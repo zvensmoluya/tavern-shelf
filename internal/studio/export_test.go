@@ -14,9 +14,9 @@ import (
 func TestWriteCardAndReplaceCoverPayload(t *testing.T) {
 	d := Draft{Body: Blank()}
 	d.Body.Name = "雨夜书店"
-	d.Body.Entries[0].Text = "雨落在屋檐。"
+	d.Body.Entries[0].Text = "{{char}}在书店工作。"
 	d.Body.Entries = append(d.Body.Entries, Entry{Title: "秘密", Enabled: false, Keys: []string{"钥匙"}, Text: "内室", Folder: "仅草稿分组"})
-	d.Body.Openings = []Opening{{"草稿标题", "你好"}, {"再见", "下次见"}}
+	d.Body.Openings = []Opening{{"草稿标题", "{{char}}推开门。"}, {"再见", "下次见"}}
 	d.Body.Styles = []Style{{Kind: "panel", Title: "状态", Tag: "status", Enabled: true, Example: "草稿示例"}}
 	file, err := d.Export("json")
 	if err != nil {
@@ -32,11 +32,11 @@ func TestWriteCardAndReplaceCoverPayload(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := c.Manifest
-	if m.Character.Name != d.Body.Name || m.Greetings.FirstMessage != "你好" || m.Greetings.Alternate[0] != "下次见" || m.CharacterBook.EntryCount != 2 {
+	if m.Character.Name != d.Body.Name || m.Greetings.FirstMessage != d.Body.Openings[0].Text || m.Greetings.Alternate[0] != "下次见" || m.CharacterBook.EntryCount != 2 {
 		t.Fatalf("unexpected card: %+v", m)
 	}
 	a, b := m.CharacterBook.Entries[0], m.CharacterBook.Entries[1]
-	if !a.Constant || !a.Enabled || b.Enabled || b.Constant || b.Keys[0] != "钥匙" || a.InsertionOrder >= b.InsertionOrder {
+	if a.Content != d.Body.Entries[0].Text || !a.Constant || !a.Enabled || b.Enabled || b.Constant || b.Keys[0] != "钥匙" || a.InsertionOrder >= b.InsertionOrder {
 		t.Fatal(a, b)
 	}
 	r := m.RegexScripts[0]
@@ -64,6 +64,9 @@ func TestWriteCardAndReplaceCoverPayload(t *testing.T) {
 	parsed, err := card.ParsePNG(bytes.NewReader(out.Raw))
 	if err != nil || parsed.Name != "改名" || bytes.Count(out.Raw, []byte("tEXtccv3")) != 1 || bytes.Count(out.Raw, []byte("tEXtchara")) != 1 {
 		t.Fatal(parsed.Name, err)
+	}
+	if parsed.Manifest.Greetings.FirstMessage != "{{char}}推开门。" || parsed.Manifest.CharacterBook.Entries[0].Content != "{{char}}在书店工作。" {
+		t.Fatal("renaming the character should preserve placeholders")
 	}
 	doc, err := card.OpenEditor(out.Raw)
 	if err != nil {

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
 import {
-  ArrowLeft, ArrowDown, ArrowUp, BookOpen, Check, ChevronDown, Circle, Copy, Download,
+  ArrowLeft, ArrowDown, ArrowRight, ArrowUp, BookOpen, Check, ChevronDown, Circle, Copy, Download,
   BookPlus, Folder, GripVertical, Import, LibraryBig, ListTree, Merge, PanelLeftClose,
-  Plus, QrCode, Scissors, Search, Settings2, Sparkles, Trash2, X,
+  Pencil, Plus, QrCode, Scissors, Search, Settings2, Sparkles, Trash2, X,
 } from "@lucide/vue";
 import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverPortal, SwitchRoot, SwitchThumb } from "reka-ui";
 import ShelfButton from "@/components/ui/ShelfButton.vue";
@@ -42,6 +42,8 @@ const hideOutline = ref(false);
 const drawer = ref(false);
 const materials = ref<"entries" | "openings" | "save">();
 const editor = ref<InstanceType<typeof CardTextEditor>>();
+const nameInput = ref<HTMLInputElement>();
+const characterName = computed(() => body.name.trim());
 const title = ref<HTMLInputElement>();
 const main = ref<HTMLElement>();
 const tabLabel = computed(() => tabs.find(t => t.id === tab.value)!.label);
@@ -179,7 +181,10 @@ function openPage(page: "read" | "details") {
 <template>
   <header class="flex min-h-[66px] shrink-0 flex-wrap items-center gap-2 border-b border-shelf-line px-4 py-3 sm:px-6">
     <ShelfIconButton label="返回草稿" :icon="ArrowLeft" :disabled="busy" @click="emit('back')" />
-    <input v-model="body.name" aria-label="角色名" class="min-w-20 max-w-[320px] flex-1 truncate rounded-md border border-transparent bg-transparent px-2 py-1 text-base font-semibold outline-none hover:border-shelf-line focus:border-shelf-line-strong" placeholder="未命名角色">
+    <label class="flex min-w-32 max-w-[320px] flex-1 items-center gap-2 rounded-md border border-shelf-line bg-shelf-surface px-2 py-1 focus-within:border-amber-200/45">
+      <code v-pre class="text-xs text-amber-200">{{char}}</code>
+      <input ref="nameInput" v-model="body.name" aria-label="角色名" class="min-w-0 flex-1 truncate bg-transparent text-base font-semibold outline-none" placeholder="填写角色名">
+    </label>
     <button type="button" class="flex shrink-0 items-center gap-1 p-1 text-[11px] text-shelf-muted hover:text-shelf-text-soft" title="保存草稿 (Ctrl+S)" :disabled="busy || saving" @click="emit('save')">
       <Check v-if="!dirty && !saving" :size="13" class="text-shelf-success" />{{ saving ? "保存中" : dirty ? "保存" : "已保存" }}
     </button>
@@ -208,7 +213,7 @@ function openPage(page: "read" | "details") {
         <button class="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left hover:bg-shelf-surface" :class="mode === 'details' && 'bg-shelf-soft'" @click="openPage('details')">
           <img v-if="cover" :src="cover" alt="" class="h-12 w-9 shrink-0 rounded object-cover">
           <span v-else class="grid h-12 w-9 shrink-0 place-items-center rounded border border-dashed border-shelf-line-strong text-shelf-muted"><Settings2 :size="16" /></span>
-          <span class="min-w-0"><span class="block text-sm font-medium">卡片资料</span><span class="mt-1 block truncate text-[11px] text-shelf-muted">{{ body.creator || "封面、作者与简介" }}</span></span>
+          <span class="min-w-0"><span class="block text-sm font-medium">卡片资料</span><span class="mt-1 block truncate text-[11px] text-shelf-muted">{{ body.creator || "角色名、封面与作者" }}</span></span>
         </button>
         <ShelfIconButton class="max-[800px]:hidden" :size="15" :icon="PanelLeftClose" label="收起目录" @click="hideOutline = true" />
         <ShelfIconButton class="min-[801px]:hidden" :icon="X" label="关闭目录" @click="drawer = false" />
@@ -309,7 +314,18 @@ function openPage(page: "read" | "details") {
             <input id="edit-field-label" ref="title" v-model="active.title" :aria-label="tabLabel + '标题'" :readonly="fixed" :placeholder="'未命名' + tabLabel" class="mb-3 w-full shrink-0 border-0 bg-transparent text-2xl font-semibold leading-relaxed tracking-tight outline-none placeholder:text-shelf-quiet">
             <CardTextEditor v-if="'text' in active" :key="tab + index" ref="editor" v-model="active.text" original="" :compare="false" :disabled="false" writing
               :hint="entry ? '写下人物、关系或故事的规则…' : '写下相遇的第一幕…'"
-              class="!rounded-none !border-0 !bg-transparent" />
+              class="!rounded-none !border-0 !bg-transparent">
+              <template #after-placeholders>
+                <ShelfButton variant="quiet" class="min-w-0 !h-8 !gap-1.5 !px-1 text-amber-200"
+                  :title="characterName ? '修改角色名「' + characterName + '」' : '填写角色名'"
+                  :aria-label="characterName ? '修改角色名「' + characterName + '」' : '填写角色名'"
+                  @click="nameInput?.select()">
+                  <ArrowRight :size="13" class="shrink-0 text-shelf-muted" />
+                  <span class="truncate">{{ characterName || "填写角色名" }}</span>
+                  <Pencil :size="12" class="hidden shrink-0 sm:block" />
+                </ShelfButton>
+              </template>
+            </CardTextEditor>
             <StyleForm v-else class="pb-10" :rule="active" @add-format="insertFormat" />
           </template>
           <div v-else class="my-auto space-y-4 text-center">

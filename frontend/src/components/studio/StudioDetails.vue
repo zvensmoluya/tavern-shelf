@@ -29,7 +29,11 @@ function upload(event: Event) {
         <p v-else class="mt-2 text-xs leading-5 text-shelf-muted">PNG / JPEG<br>最多 1600 万像素</p>
       </div>
       <div class="space-y-5">
-        <label class="studio-label">角色名<input v-model="body.name" placeholder="角色或作品的名字" class="studio-input"></label>
+        <div class="studio-label">
+          <label for="studio-character-name">角色名（Character Name）</label>
+          <input id="studio-character-name" v-model="body.name" placeholder="例如，林夏" class="studio-input" aria-describedby="studio-name-hint">
+          <p id="studio-name-hint" class="leading-5">SillyTavern 会把设定和开场中的 <code v-pre class="text-amber-200">{{char}}</code> 替换为这里填写的角色名。每张卡只有一个角色名，所有条目共用。</p>
+        </div>
         <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3">
           <label class="studio-label">作者<input v-model="body.creator" class="studio-input" placeholder="署名"></label>
           <label class="studio-label">版本<input v-model="body.version" class="studio-input" placeholder="1.0"></label>

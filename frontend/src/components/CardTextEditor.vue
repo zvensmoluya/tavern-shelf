@@ -154,12 +154,13 @@ defineExpose({ focusRange, splitAtCursor });
     </div>
     <div v-if="writing" role="group" aria-label="正文工具" class="flex shrink-0 items-center gap-1.5 border-b border-shelf-line pb-2">
       <ShelfButton v-for="item in cardPlaceholders" :key="item.text" :disabled="disabled"
-        class="!h-8 !gap-2 !rounded-md !px-2" :title="'插入' + item.label + '占位符 (Alt+' + item.key + ')'"
+        class="shrink-0 !h-8 !gap-2 !rounded-md !px-2" :title="'插入' + item.label + '占位符 (Alt+' + item.key + ')'"
         :aria-keyshortcuts="'Alt+' + item.key" @mousedown.prevent @click="insertPlaceholder(view, item.text)">
         <span class="font-mono text-xs">{{ item.text }}</span>
         <kbd aria-hidden="true" class="hidden font-sans text-[10px] text-shelf-muted sm:inline">Alt+{{ item.key }}</kbd>
       </ShelfButton>
-      <ShelfButton variant="quiet" :icon="ListOrdered" class="ml-auto !h-8 !gap-1.5 !px-2"
+      <slot name="after-placeholders" />
+      <ShelfButton variant="quiet" :icon="ListOrdered" class="ml-auto shrink-0 !h-8 !gap-1.5 !px-2"
         :class="showLineNumbers && '!bg-shelf-soft !text-shelf-text-soft'"
         :aria-pressed="showLineNumbers" :title="showLineNumbers ? '隐藏行号' : '显示行号'"
         @mousedown.prevent @click="toggleLineNumbers">行号</ShelfButton>
