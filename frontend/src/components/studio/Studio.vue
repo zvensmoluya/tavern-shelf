@@ -4,7 +4,7 @@ import { ArrowUpRight, BookOpenText, Feather, FilePlus2, LoaderCircle, Search, T
 import ShelfButton from "@/components/ui/ShelfButton.vue";
 import ShelfIconButton from "@/components/ui/ShelfIconButton.vue";
 import StudioEditor from "./StudioEditor.vue";
-import { drafts, type Draft, type DraftInfo } from "@/lib/studio";
+import { drafts, type Draft, type DraftInfo, type StudioAction } from "@/lib/studio";
 import type { Character, ShelfResource, TransferTarget } from "@/types";
 
 const props = defineProps<{ initialDraft: string; characters: Character[]; resources: ShelfResource[] }>();
@@ -18,7 +18,7 @@ const busy = ref(false);
 const saving = ref(false);
 const dirty = ref(false);
 const cover = ref("");
-const matches = computed(() => list.value.filter(item => (item.name || "未命名角色").toLowerCase().includes(search.value.trim().toLowerCase())));
+const matches = computed(() => list.value.filter(item => (item.name || "未命名作品").toLowerCase().includes(search.value.trim().toLowerCase())));
 let pending: Promise<boolean> | undefined;
 let timer: ReturnType<typeof setTimeout>;
 let changes = 0;
@@ -97,14 +97,14 @@ async function leave() {
 defineExpose({ leave });
 
 function remove(item: DraftInfo) {
-  if (!window.confirm("永久删除草稿「" + (item.name || "未命名角色") + "」？已收藏的角色卡不会受影响。")) return;
+  if (!window.confirm("永久删除草稿「" + (item.name || "未命名作品") + "」？已收藏的角色卡不会受影响。")) return;
   void run(async () => {
     await drafts.remove(item);
     list.value = list.value.filter(d => d.id !== item.id);
   });
 }
 
-function action(kind: "preview" | "collect" | "png" | "json" | "cover", file?: File) {
+function action(kind: StudioAction, file?: File) {
   void run(async () => {
     const d = draft.value;
     if (!d || !await flush()) return;
@@ -115,7 +115,7 @@ function action(kind: "preview" | "collect" | "png" | "json" | "cover", file?: F
       cover.value = updated.hasCover ? drafts.cover(updated) : "";
       return;
     }
-    if (!d.name.trim()) throw new Error("请先填写角色名");
+    if (!d.name.trim()) throw new Error("请先填写作品名称");
     if (kind === "preview") {
       emit("preview", { kind: "character", id: d.id, draftRevision: d.revision, name: d.name });
     } else if (kind === "collect") {
@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
               <img v-if="item.hasCover" :src="drafts.cover(item)" alt="" loading="lazy" class="h-16 w-12 shrink-0 rounded-md object-cover">
               <span v-else class="grid h-16 w-12 shrink-0 place-items-center rounded-md border border-shelf-line bg-shelf-surface text-amber-100/60"><BookOpenText :size="21" :stroke-width="1.4" /></span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-[15px] font-medium group-hover:text-amber-200">{{ item.name || "未命名角色" }}</span>
+                <span class="block truncate text-[15px] font-medium group-hover:text-amber-200">{{ item.name || "未命名作品" }}</span>
                 <span class="mt-1.5 block text-xs text-shelf-muted">{{ item.copied ? "二创 · " : "" }}{{ new Date(item.updated).toLocaleString() }}</span>
               </span>
               <ArrowUpRight :size="17" class="text-shelf-muted group-hover:text-amber-200" />

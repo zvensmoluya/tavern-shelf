@@ -65,6 +65,7 @@ func TestStudioLifecycle(t *testing.T) {
 	path := api + "/" + d.ID
 	call("GET", path+"/export?revision=1", nil, 422, nil)
 	d.Body.Name = "试写"
+	d.Body.CharacterName = "林夏"
 	d.Body.Entries[0].Text = "开门"
 	d.Body.Openings[0].Text = "欢迎"
 	call("PUT", path+"?revision=1", d.Body, 200, &d.Summary)
@@ -77,10 +78,14 @@ func TestStudioLifecycle(t *testing.T) {
 	start()
 	var saved studio.Draft
 	call("GET", path, nil, 200, &saved)
-	if saved.Revision != 2 || saved.Body.Entries[0].Text != "开门" {
+	if saved.Revision != 2 || saved.Body.Entries[0].Text != "开门" || saved.Body.CharacterName != "林夏" || saved.Name != "试写" {
 		t.Fatal(saved)
 	}
 	exported := call("GET", path+"/export?revision=2&format=json", nil, 200, nil)
+	compatible := call("GET", path+"/export?revision=2&format=st-json", nil, 200, nil)
+	if !bytes.Contains(compatible, []byte(`"name":"林夏"`)) || bytes.Contains(compatible, []byte(`"nickname"`)) {
+		t.Fatal(string(compatible))
+	}
 	var session transfer.Session
 	call("POST", path+"/transfer?revision=2", nil, 201, &session)
 	if session.Kind != "character" || session.SHA256 != fmt.Sprintf("%x", sha256.Sum256(exported)) {
@@ -124,7 +129,7 @@ func TestStudioLifecycle(t *testing.T) {
 	}
 	var copy studio.Draft
 	call("POST", api, map[string]string{"characterId": c.ID}, 201, &copy)
-	if !copy.Copied || copy.Body.Openings[0].Text != "个人开场" || copy.ID == d.ID {
+	if !copy.Copied || copy.Body.Openings[0].Text != "个人开场" || copy.ID == d.ID || copy.Name != "第二版" || copy.Body.CharacterName != "林夏" {
 		t.Fatal(copy)
 	}
 	call("DELETE", path+"?revision=3", nil, 204, nil)

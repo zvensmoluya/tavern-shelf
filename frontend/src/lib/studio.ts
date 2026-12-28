@@ -39,6 +39,7 @@ export interface Parts {
 export type MaterialKind = "character" | "worldbook" | "draft";
 export interface Material {
   name: string;
+  characterName: string;
   creator: string;
   personal: boolean;
   entries: Entry[];
@@ -46,6 +47,7 @@ export interface Material {
   warnings: string[];
 }
 export interface Manuscript {
+  characterName: string;
   remix?: { id: string; name: string; creator: string; personal: boolean; parts: Parts };
   name: string;
   creator: string;
@@ -56,6 +58,8 @@ export interface Manuscript {
   openings: Opening[];
   styles: Decoration[];
 }
+export type DownloadFormat = "json" | "png" | "st-json" | "st-png";
+export type StudioAction = DownloadFormat | "preview" | "collect" | "cover";
 export interface Draft extends DraftInfo { body: Manuscript }
 
 const headers = { "Content-Type": "application/json" };
@@ -75,7 +79,7 @@ export const drafts = {
   cover: (d: DraftInfo) => url(d, "/cover"),
   setCover: (d: DraftInfo, data?: ArrayBuffer) => request<DraftInfo>(url(d, "/cover"), data ? { method: "PUT", body: data } : { method: "DELETE" }),
   collect: (d: DraftInfo) => request<{ name: string; duplicate: boolean }>(url(d, "/collect"), { method: "POST", headers }),
-  async download(d: DraftInfo, format: "json" | "png") {
+  async download(d: DraftInfo, format: DownloadFormat) {
     const response = await fetch(url(d, "/export") + "&format=" + format);
     if (!response.ok) {
       const payload = await response.json().catch(() => null);
@@ -83,7 +87,7 @@ export const drafts = {
     }
     const link = document.createElement("a");
     link.href = URL.createObjectURL(await response.blob());
-    link.download = d.name.replace(/[\\/:*?"<>|]/g, "_") + "." + format;
+    link.download = d.name.trim().replace(/[\\/:*?"<>|]/g, "_") + "." + format.replace(/^st-/, "");
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   },

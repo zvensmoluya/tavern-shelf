@@ -28,15 +28,23 @@ type Draft struct {
 }
 
 type Manuscript struct {
-	Remix    *Attribution `json:"remix,omitempty"`
-	Name     string       `json:"name"`
-	Creator  string       `json:"creator"`
-	Version  string       `json:"version"`
-	Notes    string       `json:"notes"`
-	Tags     []string     `json:"tags"`
-	Entries  []Entry      `json:"entries"`
-	Openings []Opening    `json:"openings"`
-	Styles   []Style      `json:"styles"`
+	Remix         *Attribution `json:"remix,omitempty"`
+	Name          string       `json:"name"` // Work title, used for listings and filenames.
+	CharacterName string       `json:"characterName"`
+	Creator       string       `json:"creator"`
+	Version       string       `json:"version"`
+	Notes         string       `json:"notes"`
+	Tags          []string     `json:"tags"`
+	Entries       []Entry      `json:"entries"`
+	Openings      []Opening    `json:"openings"`
+	Styles        []Style      `json:"styles"`
+}
+
+func (m Manuscript) EffectiveCharacterName() string {
+	if name := strings.TrimSpace(m.CharacterName); name != "" {
+		return name
+	}
+	return strings.TrimSpace(m.Name)
 }
 
 type Entry struct {
@@ -189,6 +197,8 @@ func (s source) manuscript() (Manuscript, error) {
 		return b
 	}
 	m.Name = str(s.data["name"])
+	m.CharacterName = str(s.data["nickname"])
+	m.CharacterName = m.EffectiveCharacterName()
 	m.Version = str(s.data["character_version"])
 	m.Creator = str(s.data["creator"])
 	m.Notes = str(s.data["creator_notes"])

@@ -2,6 +2,7 @@ package studio
 
 import (
 	"bytes"
+	"encoding/base64"
 	"image"
 	"image/png"
 	"reflect"
@@ -10,6 +11,88 @@ import (
 
 	"github.com/zvensmoluya/tavern-shelf/internal/card"
 )
+
+func TestIndependentCardAndCharacterNames(t *testing.T) {
+	d := Draft{Body: Blank()}
+	d.Body.CharacterName = " 林夏 "
+	if _, err := d.Export("json"); err == nil {
+		t.Fatal("character name alone should not silently set the work title")
+	}
+	d.Body.Name = " 雨夜 "
+	d.Body.Entries[0].Text = "{{char}}值夜班。"
+	d.Body.Openings[0].Text = "{{char}}推开门。"
+	var cover bytes.Buffer
+	if err := png.Encode(&cover, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	d.Cover = cover.Bytes()
+	for _, format := range []string{"json", "png", "st-json", "st-png"} {
+		t.Run(format, func(t *testing.T) {
+			out, err := d.Export(format)
+			if err != nil || out.Name != "雨夜" || out.Filename != "雨夜."+strings.TrimPrefix(format, "st-") {
+				t.Fatal(out.Filename, err)
+			}
+			doc, err := card.OpenEditor(out.Raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, err := FromCard(doc.Payload())
+			if err != nil || m.CharacterName != "林夏" || m.Entries[0].Text != d.Body.Entries[0].Text || m.Openings[0].Text != d.Body.Openings[0].Text {
+				t.Fatal(m, err)
+			}
+			title := "雨夜"
+			if strings.HasPrefix(format, "st-") {
+				title = "林夏"
+			}
+			if m.Name != title {
+				t.Fatal(m.Name)
+			}
+			if strings.HasSuffix(format, "png") {
+				_, chunk, ok := bytes.Cut(out.Raw, []byte("tEXtchara\x00"))
+				if !ok || len(chunk) <= 16 {
+					t.Fatal("missing V2 fallback")
+				}
+				raw, err := base64.StdEncoding.DecodeString(string(chunk[:len(chunk)-16]))
+				if err != nil || !bytes.Contains(raw, []byte(`"name":"林夏"`)) {
+					t.Fatal(string(raw), err)
+				}
+			}
+		})
+	}
+	d.Body.Name = "新标题"
+	material, err := d.Material()
+	if err != nil || material.Name != "新标题" || material.CharacterName != "林夏" {
+		t.Fatal(material, err)
+	}
+}
+
+func TestRemixCharacterName(t *testing.T) {
+	base := []byte(`{"spec":"chara_card_v3","data":{"name":"Rain","nickname":"Ada","first_mes":"{{char}}"}}`)
+	for _, parts := range []Parts{FullCard(), {Openings: true}} {
+		m, b, err := Remix(base, "id", false, parts)
+		if err != nil || m.Name != "Rain" || m.CharacterName != "Ada" {
+			t.Fatal(m, err)
+		}
+		m.CharacterName = "  "
+		out, err := (Draft{Body: m, Base: b}).Export("json")
+		if err != nil || bytes.Contains(out.Raw, []byte("nickname")) {
+			t.Fatal(string(out.Raw), err)
+		}
+	}
+	m, b, err := Remix([]byte(sourceCard), "id", false, FullCard())
+	if err != nil || m.CharacterName != "Ada" {
+		t.Fatal(m, err)
+	}
+	m.Name = "Island"
+	out, err := (Draft{Body: m, Base: b}).Export("json")
+	if err != nil || !bytes.Contains(out.Raw, []byte("chara_card_v3")) || !bytes.Contains(out.Raw, []byte("opaque-helper")) {
+		t.Fatal(string(out.Raw), err)
+	}
+	mat, err := CardMaterial(out.Raw)
+	if err != nil || mat.Name != "Island" || mat.CharacterName != "Ada" {
+		t.Fatal(mat, err)
+	}
+}
 
 func TestWriteCardAndReplaceCoverPayload(t *testing.T) {
 	d := Draft{Body: Blank()}

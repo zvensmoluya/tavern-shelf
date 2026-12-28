@@ -160,10 +160,10 @@ defineExpose({ focusRange, splitAtCursor });
         <kbd aria-hidden="true" class="hidden font-sans text-[10px] text-shelf-muted sm:inline">Alt+{{ item.key }}</kbd>
       </ShelfButton>
       <slot name="after-placeholders" />
-      <ShelfButton variant="quiet" :icon="ListOrdered" class="ml-auto shrink-0 !h-8 !gap-1.5 !px-2"
+      <ShelfButton variant="quiet" :icon="ListOrdered" aria-label="行号" class="ml-auto shrink-0 !h-8 !gap-1.5 !px-2"
         :class="showLineNumbers && '!bg-shelf-soft !text-shelf-text-soft'"
         :aria-pressed="showLineNumbers" :title="showLineNumbers ? '隐藏行号' : '显示行号'"
-        @mousedown.prevent @click="toggleLineNumbers">行号</ShelfButton>
+        @mousedown.prevent @click="toggleLineNumbers"><span class="max-[390px]:hidden">行号</span></ShelfButton>
     </div>
     <div ref="host" class="card-editor-text min-h-0 flex-1" :class="{ writing }" />
   </div>

@@ -38,7 +38,7 @@ const library = computed(() => {
   if (kind.value === "character") return props.characters.map(c =>
     ({ id: c.id, title: c.name, info: [c.creator, c.sourceFilename].filter(Boolean).join(" · ") }));
   return draftList.value.filter(d => d.id !== props.draft.id).map(d =>
-    ({ id: d.id, title: d.name || "未命名角色", info: new Date(d.updated).toLocaleString() }));
+    ({ id: d.id, title: d.name || "未命名作品", info: new Date(d.updated).toLocaleString() }));
 });
 const matches = computed(() => library.value.filter(item =>
   (item.title + " " + item.info).toLowerCase().includes(query.value.trim().toLowerCase())));
@@ -65,7 +65,7 @@ const tokens = computed(() => {
 
 onMounted(async () => {
   if (savingBook) {
-    material.value = { name: props.draft.name, creator: "", personal: false, entries: props.draft.body.entries, openings: [], warnings: [] };
+    material.value = { name: props.draft.name, characterName: "", creator: "", personal: false, entries: props.draft.body.entries, openings: [], warnings: [] };
     if (material.value.entries[props.index]) selected.value.entries.add(props.index);
     return;
   }
@@ -119,7 +119,7 @@ async function submit() {
   const m = material.value;
   if (!m || !count.value || busy.value) return;
   if (!savingBook) {
-    const copyText = (s: string) => replace.value && m.name ? s.replaceAll("{{char}}", () => m.name) : s;
+    const copyText = (s: string) => replace.value && m.characterName ? s.replaceAll("{{char}}", () => m.characterName) : s;
     const entries = indexes.value.map(i => {
       const entry = m.entries[i];
       return { ...entry, text: copyText(entry.text), folder: folder.value.trim(), keys: [...entry.keys] };
@@ -208,8 +208,8 @@ async function submit() {
             <label v-if="savingBook" class="flex items-center gap-3">书名<input v-model="bookName" maxlength="120" :disabled="busy" class="studio-input min-w-0 flex-1 !py-2" placeholder="给这组设定起个名字"></label>
             <template v-else>
               <label v-if="material.entries.length" class="flex items-center gap-3">设定分组<input v-model="folder" class="studio-input min-w-0 flex-1 !py-2" placeholder="留空则不分组"></label>
-              <label v-if="kind !== 'worldbook' && material.name" class="flex items-center gap-2 text-shelf-text-soft">
-                <input v-model="replace" type="checkbox" class="accent-amber-200"><span class="truncate">将正文中的 <code v-pre>{{char}}</code> 替换为「{{ material.name }}」</span>
+              <label v-if="kind !== 'worldbook' && material.characterName" class="flex items-center gap-2 text-shelf-text-soft">
+                <input v-model="replace" type="checkbox" class="accent-amber-200"><span class="truncate">将正文中的 <code v-pre>{{char}}</code> 替换为「{{ material.characterName }}」</span>
               </label>
               <p v-if="material.warnings.length" class="break-words leading-5 text-amber-200">{{ material.warnings.join("。") }}</p>
             </template>

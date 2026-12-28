@@ -28,12 +28,13 @@ func (d Draft) Export(format string) (Artifact, error) {
 	var a Artifact
 	a.Name = strings.TrimSpace(d.Body.Name)
 	if a.Name == "" {
-		return a, errors.New("先在卡片资料中填写角色名")
+		return a, errors.New("请先填写作品名称")
 	}
 	if len(d.Body.Openings) == 0 {
 		return a, errors.New("请至少保留一个开场")
 	}
-	if format == "" {
+	format, useCharacterName := strings.CutPrefix(format, "st-")
+	if format == "" && !useCharacterName {
 		format = "json"
 		if d.HasCover {
 			format = "png"
@@ -56,6 +57,10 @@ func (d Draft) Export(format string) (Artifact, error) {
 	if err != nil {
 		return a, err
 	}
+	if useCharacterName {
+		// Only the downloadable copy changes. The filename keeps the work title.
+		d.Body.Name = d.Body.EffectiveCharacterName()
+	}
 	if err := s.apply(d.Body); err != nil {
 		return a, err
 	}
@@ -71,6 +76,8 @@ func (d Draft) Export(format string) (Artifact, error) {
 		out.Write(d.Cover[:len(d.Cover)-12])
 		if s.root["spec"] == "chara_card_v3" {
 			writeChunk(&out, "ccv3", raw)
+			// Readers of the V2 fallback only know name, not nickname.
+			s.data["name"] = d.Body.EffectiveCharacterName()
 			v2, err := json.Marshal(object{"spec": "chara_card_v2", "spec_version": "2.0", "data": s.data})
 			if err != nil {
 				return a, err
@@ -89,25 +96,47 @@ func (d Draft) Export(format string) (Artifact, error) {
 	return a, nil
 }
 
+func (s source) setNames(title, character string) {
+	s.set("name", title)
+	if title != character {
+		// Only promote a V2 remix when it needs the V3 nickname field.
+		if s.root["spec"] == "chara_card_v2" {
+			s.root["spec"], s.root["spec_version"] = "chara_card_v3", "3.0"
+			if s.data["group_only_greetings"] == nil {
+				s.data["group_only_greetings"] = []string{}
+			}
+		}
+		s.set("nickname", character)
+		return
+	}
+	if old, ok := s.data["nickname"].(string); ok {
+		if s.root["nickname"] == old {
+			delete(s.root, "nickname")
+		}
+		delete(s.data, "nickname")
+	}
+}
+
+func (s source) set(key string, value any) {
+	if old, ok := s.data[key].(string); ok && s.root[key] == old {
+		s.root[key] = value
+	}
+	s.data[key] = value
+}
+
 func (s source) apply(m Manuscript) error {
 	data := s.data
-	set := func(key string, value any) {
-		if old, ok := data[key].(string); ok && s.root[key] == old {
-			s.root[key] = value
-		}
-		data[key] = value
-	}
-	set("name", strings.TrimSpace(m.Name))
-	set("creator", m.Creator)
-	set("creator_notes", m.Notes)
-	set("character_version", m.Version)
-	set("tags", append([]string{}, m.Tags...))
-	set("first_mes", m.Openings[0].Text)
+	s.setNames(strings.TrimSpace(m.Name), m.EffectiveCharacterName())
+	s.set("creator", m.Creator)
+	s.set("creator_notes", m.Notes)
+	s.set("character_version", m.Version)
+	s.set("tags", append([]string{}, m.Tags...))
+	s.set("first_mes", m.Openings[0].Text)
 	alt := make([]string, 0, len(m.Openings)-1)
 	for _, op := range m.Openings[1:] {
 		alt = append(alt, op.Text)
 	}
-	set("alternate_greetings", alt)
+	s.set("alternate_greetings", alt)
 	entries := []object{}
 	used := map[string]bool{}
 	ids := map[string]bool{}
@@ -128,7 +157,7 @@ func (s source) apply(m Manuscript) error {
 				for _, field := range fields {
 					if field.key == e.Origin {
 						found = true
-						set(field.key, e.Text)
+						s.set(field.key, e.Text)
 						break
 					}
 				}

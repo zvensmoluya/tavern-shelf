@@ -49,7 +49,7 @@ func Remix(base []byte, sourceID string, personal bool, parts Parts) (Manuscript
 	}
 	if !parts.Profile {
 		m.Creator, m.Notes, m.Version, m.Tags = "", "", "", []string{}
-		for _, k := range []string{"creator", "creator_notes", "character_version", "tags", "creator_notes_multilingual", "nickname", "character_notes", "creator_notes_html"} {
+		for _, k := range []string{"creator", "creator_notes", "character_version", "tags", "creator_notes_multilingual", "character_notes", "creator_notes_html"} {
 			delete(s.data, k)
 			delete(s.root, k)
 		}
@@ -123,12 +123,13 @@ func Remix(base []byte, sourceID string, personal bool, parts Parts) (Manuscript
 }
 
 type Material struct {
-	Name     string    `json:"name"`
-	Creator  string    `json:"creator"`
-	Personal bool      `json:"personal"`
-	Entries  []Entry   `json:"entries"`
-	Openings []Opening `json:"openings"`
-	Warnings []string  `json:"warnings"`
+	Name          string    `json:"name"`
+	CharacterName string    `json:"characterName"`
+	Creator       string    `json:"creator"`
+	Personal      bool      `json:"personal"`
+	Entries       []Entry   `json:"entries"`
+	Openings      []Opening `json:"openings"`
+	Warnings      []string  `json:"warnings"`
 }
 
 // Detach entries from the source indexes. A fixed field becomes a regular
@@ -142,7 +143,8 @@ func (d Draft) Material() (Material, error) {
 }
 
 func (s source) material(m Manuscript) (Material, error) {
-	out := Material{Name: m.Name, Creator: m.Creator, Entries: slices.Clone(m.Entries), Openings: slices.Clone(m.Openings), Warnings: []string{}}
+	out := Material{Name: m.Name, CharacterName: m.EffectiveCharacterName(), Creator: m.Creator,
+		Entries: slices.Clone(m.Entries), Openings: slices.Clone(m.Openings), Warnings: []string{}}
 	for i := range out.Entries {
 		e := &out.Entries[i]
 		e.Keys = append([]string{}, e.Keys...)

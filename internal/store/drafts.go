@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/zvensmoluya/tavern-shelf/internal/studio"
@@ -77,8 +78,36 @@ func (s *Store) Draft(ctx context.Context, id string, withAssets bool) (studio.D
 		return d, err
 	}
 	d.Summary = meta
-	if err := json.Unmarshal(raw, &d.Body); err != nil {
+	// A missing field marks a pre-split draft. An explicitly blank name is
+	// intentional and must not resurrect the nickname from a remix's base.
+	var saved struct {
+		studio.Manuscript
+		CharacterName *string `json:"characterName"`
+	}
+	if err := json.Unmarshal(raw, &saved); err != nil {
 		return d, fmt.Errorf("decode draft: %w", err)
+	}
+	d.Body = saved.Manuscript
+	if saved.CharacterName != nil {
+		d.Body.CharacterName = *saved.CharacterName
+		return d, nil
+	}
+	d.Body.CharacterName = d.Body.Name
+	if meta.Copied {
+		base := d.Base
+		if !withAssets {
+			if err := s.db.QueryRowContext(ctx, "SELECT base FROM studio_drafts WHERE id=?", id).Scan(&base); err != nil {
+				return d, fmt.Errorf("read legacy draft base: %w", err)
+			}
+		}
+		var card struct {
+			Data struct {
+				Nickname string `json:"nickname"`
+			} `json:"data"`
+		}
+		if json.Unmarshal(base, &card) == nil && strings.TrimSpace(card.Data.Nickname) != "" {
+			d.Body.CharacterName = card.Data.Nickname
+		}
 	}
 	return d, nil
 }

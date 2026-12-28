@@ -9,7 +9,7 @@ import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverPortal, SwitchRoot,
 import ShelfButton from "@/components/ui/ShelfButton.vue";
 import ShelfIconButton from "@/components/ui/ShelfIconButton.vue";
 import CardTextEditor from "@/components/CardTextEditor.vue";
-import { builtIn, estimate, newEntry, newStyle, type Draft, type Entry, type Opening, type Decoration } from "@/lib/studio";
+import { builtIn, estimate, newEntry, newStyle, type Draft, type Entry, type Opening, type Decoration, type StudioAction } from "@/lib/studio";
 import StudioDetails from "./StudioDetails.vue";
 import StyleForm from "./StyleForm.vue";
 import MaterialDialog from "./MaterialDialog.vue";
@@ -21,7 +21,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   back: []; save: []; bookSaved: [message: string];
-  action: [kind: "preview" | "json" | "png" | "collect" | "cover", file?: File];
+  action: [kind: StudioAction, file?: File];
 }>();
 const body = props.draft.body;
 const tabs = [
@@ -42,8 +42,9 @@ const hideOutline = ref(false);
 const drawer = ref(false);
 const materials = ref<"entries" | "openings" | "save">();
 const editor = ref<InstanceType<typeof CardTextEditor>>();
-const nameInput = ref<HTMLInputElement>();
-const characterName = computed(() => body.name.trim());
+const characterName = computed(() => body.characterName.trim());
+const separateNames = computed(() => !!characterName.value && characterName.value !== body.name.trim());
+const compatibleDownload = ref(false);
 const title = ref<HTMLInputElement>();
 const main = ref<HTMLElement>();
 const tabLabel = computed(() => tabs.find(t => t.id === tab.value)!.label);
@@ -164,10 +165,15 @@ function output(kind: "collect" | "json" | "png" | "preview") {
   exporting.value = false;
   if (!body.name.trim()) {
     mode.value = "details";
-    hint.value = "请先给角色起个名字。";
+    hint.value = "请先填写作品名称。";
+    if (main.value) main.value.scrollTop = 0;
     return;
   }
-  emit("action", kind);
+  if ((kind === "png" || kind === "json") && separateNames.value && compatibleDownload.value) {
+    emit("action", kind === "png" ? "st-png" : "st-json");
+  } else {
+    emit("action", kind);
+  }
 }
 
 function openPage(page: "read" | "details") {
@@ -182,8 +188,8 @@ function openPage(page: "read" | "details") {
   <header class="flex min-h-[66px] shrink-0 flex-wrap items-center gap-2 border-b border-shelf-line px-4 py-3 sm:px-6">
     <ShelfIconButton label="返回草稿" :icon="ArrowLeft" :disabled="busy" @click="emit('back')" />
     <label class="flex min-w-32 max-w-[320px] flex-1 items-center gap-2 rounded-md border border-shelf-line bg-shelf-surface px-2 py-1 focus-within:border-amber-200/45">
-      <code v-pre class="text-xs text-amber-200">{{char}}</code>
-      <input ref="nameInput" v-model="body.name" aria-label="角色名" class="min-w-0 flex-1 truncate bg-transparent text-base font-semibold outline-none" placeholder="填写角色名">
+      <span class="shrink-0 text-xs text-shelf-muted">作品名称</span>
+      <input v-model="body.name" aria-label="作品名称" class="min-w-0 flex-1 truncate bg-transparent text-base font-semibold outline-none" placeholder="未命名作品">
     </label>
     <button type="button" class="flex shrink-0 items-center gap-1 p-1 text-[11px] text-shelf-muted hover:text-shelf-text-soft" title="保存草稿 (Ctrl+S)" :disabled="busy || saving" @click="emit('save')">
       <Check v-if="!dirty && !saving" :size="13" class="text-shelf-success" />{{ saving ? "保存中" : dirty ? "保存" : "已保存" }}
@@ -197,6 +203,12 @@ function openPage(page: "read" | "details") {
         <PopoverPortal>
           <PopoverContent align="end" :side-offset="8" class="z-[60] flex w-60 flex-col gap-1 rounded-xl border border-shelf-line-strong bg-shelf-surface p-2 shadow-shelf-dialog">
             <ShelfButton class="justify-start" variant="quiet" :icon="LibraryBig" @click="output('collect')">收藏到书架</ShelfButton>
+            <label v-if="separateNames" class="flex cursor-pointer items-start gap-2 border-t border-shelf-line px-3 pt-3 pb-1 text-xs leading-5">
+              <input v-model="compatibleDownload" type="checkbox" class="mt-1 accent-amber-200">
+              <span>下载 ST 兼容版
+                <span class="block text-[11px] text-shelf-muted">若客户端不支持昵称，勾选后卡内仅用角色名，文件名仍用作品名称。</span>
+              </span>
+            </label>
             <ShelfButton class="justify-start" variant="quiet" :icon="Download" @click="output('json')">导出 JSON</ShelfButton>
             <ShelfButton class="justify-start" variant="quiet" :icon="Download" :disabled="!cover" @click="output('png')">导出 PNG{{ !cover ? " · 需要封面" : "" }}</ShelfButton>
             <p class="border-t border-shelf-line px-3 py-2 text-[11px] leading-5 text-shelf-muted">试玩和收藏{{ cover ? "使用带封面的 PNG" : "使用无封面的 JSON" }}。分组和开场标题只保存在草稿中。</p>
@@ -274,7 +286,7 @@ function openPage(page: "read" | "details") {
         <div class="mx-auto flex h-full min-h-[340px] max-w-[880px] flex-col px-5 py-6 sm:px-10 sm:pt-10 lg:px-14">
           <StudioDetails v-if="mode === 'details'" :body="body" :copied="draft.copied" :cover="cover" :busy="busy" class="w-full pb-10" @cover="emit('action', 'cover', $event)" />
           <article v-else-if="mode === 'read'" class="pb-16">
-            <h2 class="text-2xl font-semibold">{{ body.name || "未命名角色" }}</h2>
+            <h2 class="break-words text-2xl font-semibold">{{ body.name || "未命名作品" }}</h2>
             <p class="mt-3 border-b border-shelf-line pb-6 text-xs leading-6 text-shelf-muted">按目录顺序通读 {{ readable.length }} 条已开启设定。关键词条目按需生效，实际发送内容以 Player 为准。</p>
             <section v-for="e in readable" :key="body.entries.indexOf(e)" class="mt-8">
               <button class="text-left text-base font-medium text-amber-100 hover:underline" @click="select('entries', body.entries.indexOf(e))">{{ e.title || "未命名设定" }} <span v-if="!e.constant" class="text-xs text-shelf-muted">· 关键词 {{ e.keys.join("、") }}</span></button>
@@ -316,14 +328,13 @@ function openPage(page: "read" | "details") {
               :hint="entry ? '写下人物、关系或故事的规则…' : '写下相遇的第一幕…'"
               class="!rounded-none !border-0 !bg-transparent">
               <template #after-placeholders>
-                <ShelfButton variant="quiet" class="min-w-0 !h-8 !gap-1.5 !px-1 text-amber-200"
-                  :title="characterName ? '修改角色名「' + characterName + '」' : '填写角色名'"
-                  :aria-label="characterName ? '修改角色名「' + characterName + '」' : '填写角色名'"
-                  @click="nameInput?.select()">
-                  <ArrowRight :size="13" class="shrink-0 text-shelf-muted" />
-                  <span class="truncate">{{ characterName || "填写角色名" }}</span>
-                  <Pencil :size="12" class="hidden shrink-0 sm:block" />
-                </ShelfButton>
+                <ArrowRight :size="13" class="shrink-0 text-shelf-muted" />
+                <label class="flex h-8 min-w-0 max-w-44 flex-1 items-center gap-1 rounded-md border border-shelf-line px-2 focus-within:border-amber-200/45">
+                  <input v-model="body.characterName" aria-label="角色名" :placeholder="body.name.trim() ? '默认同作品名' : '填写角色名'"
+                    :title="characterName || '留空时使用作品名称'"
+                    class="min-w-0 flex-1 truncate bg-transparent text-xs text-amber-200 outline-none placeholder:text-shelf-muted">
+                  <Pencil :size="12" class="hidden shrink-0 text-shelf-muted sm:block" />
+                </label>
               </template>
             </CardTextEditor>
             <StyleForm v-else class="pb-10" :rule="active" @add-format="insertFormat" />

@@ -29,10 +29,13 @@ function upload(event: Event) {
         <p v-else class="mt-2 text-xs leading-5 text-shelf-muted">PNG / JPEG<br>最多 1600 万像素</p>
       </div>
       <div class="space-y-5">
+        <label class="studio-label">作品名称
+          <input v-model="body.name" placeholder="例如，雨夜里的便利店" class="studio-input">
+        </label>
         <div class="studio-label">
-          <label for="studio-character-name">角色名（Character Name）</label>
-          <input id="studio-character-name" v-model="body.name" placeholder="例如，林夏" class="studio-input" aria-describedby="studio-name-hint">
-          <p id="studio-name-hint" class="leading-5">SillyTavern 会把设定和开场中的 <code v-pre class="text-amber-200">{{char}}</code> 替换为这里填写的角色名。每张卡只有一个角色名，所有条目共用。</p>
+          <label for="studio-character-name">角色名 <code v-pre class="text-amber-200">{{char}}</code></label>
+          <input id="studio-character-name" v-model="body.characterName" placeholder="例如，林夏" class="studio-input" aria-describedby="studio-name-hint">
+          <p id="studio-name-hint" class="leading-5">设定和开场共用这个名字。留空时默认使用作品名称。</p>
         </div>
         <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3">
           <label class="studio-label">作者<input v-model="body.creator" class="studio-input" placeholder="署名"></label>
@@ -43,7 +46,7 @@ function upload(event: Event) {
     </div>
     <label class="studio-label mt-6">作者说明<textarea v-model="body.notes" rows="6" class="studio-input leading-7" placeholder="给读者的简介、玩法或注意事项…" /></label>
     <div v-if="copied" class="mt-5 break-words rounded-lg border border-shelf-line px-4 py-3 text-xs leading-6 text-shelf-muted">
-      <p v-if="body.remix" class="text-shelf-text-soft">二创来源 · {{ body.remix.name || "未命名角色" }} · {{ body.remix.creator || "未知作者" }} · {{ body.remix.personal ? "个人修订" : "作者原版" }}</p>
+      <p v-if="body.remix" class="text-shelf-text-soft">二创来源 · {{ body.remix.name || "未命名作品" }} · {{ body.remix.creator || "未知作者" }} · {{ body.remix.personal ? "个人修订" : "作者原版" }}</p>
       <p v-if="!body.remix || body.remix.parts.extensions || body.remix.parts.regex">更改条目标题和开场占位符前，请检查原卡的正则或脚本引用。</p>
       <p v-else>未继承原卡正则与扩展。正文中的标签仍按原文保留。</p>
     </div>
